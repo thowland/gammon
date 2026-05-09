@@ -22,7 +22,7 @@ import { test, expect, type Page } from '@playwright/test';
  */
 
 const STORAGE_KEY = 'gammon:gameState';
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 interface PointShape {
   count: number;
@@ -70,6 +70,7 @@ async function seedState(page: Page, opts: SeedOpts = {}): Promise<void> {
     dice: opts.d1 !== undefined && opts.d2 !== undefined ? { d1: opts.d1, d2: opts.d2 } : null,
     selection: null,
     lastTurnDanced: null,
+    gameResult: null,
   };
   const blob = JSON.stringify(state);
   // Wait for GameProvider's mount-side `saveGame` effect to have
@@ -297,6 +298,52 @@ test('Sprint 4 — rolling on a closed-board dance immediately ends the turn', a
   // Dice display reset to placeholder (data-die-value is empty after a dance).
   await expect(page.getByTestId('die-1')).toHaveAttribute('data-die-value', '');
   await expect(page.getByTestId('die-2')).toHaveAttribute('data-die-value', '');
+});
+
+test('Sprint 5 — bearing off the 15th checker shows the GameOverPanel; New Game resets', async ({
+  page,
+}) => {
+  // White has 14 borne off and one checker on point 1. Dice (1, 6).
+  // Bearing off the last checker triggers a normal win (black has 1 off
+  // already in this seed).
+  const points = emptyPoints();
+  points[1] = { count: 1, side: 'white' };
+  // Black layout: 1 off + 14 on point 24 -> normal win once white finishes.
+  for (let i = 24; i <= 24; i++) {
+    points[i] = { count: 14, side: 'black' };
+  }
+  await seedState(page, {
+    d1: 1,
+    d2: 6,
+    points,
+    off: { white: 14, black: 1 },
+  });
+
+  // Game-over panel not yet visible.
+  await expect(page.getByTestId('game-over-panel')).toHaveCount(0);
+
+  // Click point 1 then click off to bear off.
+  const source = page.getByTestId('hit-1');
+  const offTray = page.getByTestId('position-off');
+  await source.dispatchEvent('pointerdown', { button: 0, pointerId: 1 });
+  await source.dispatchEvent('pointerup', { button: 0, pointerId: 1 });
+  await offTray.dispatchEvent('pointerdown', { button: 0, pointerId: 1 });
+  await offTray.dispatchEvent('pointerup', { button: 0, pointerId: 1 });
+
+  // Panel appears with the result.
+  const panel = page.getByTestId('game-over-panel');
+  await expect(panel).toBeVisible();
+  await expect(panel).toHaveAttribute('data-result-type', 'normal');
+  await expect(panel).toHaveAttribute('data-winner', 'white');
+  await expect(panel).toHaveAttribute('data-points', '1');
+
+  // Click New Game; panel hides; board returns to starting position.
+  await page.getByTestId('new-game-button-panel').click();
+  await expect(page.getByTestId('game-over-panel')).toHaveCount(0);
+  // 24 has 2 white at start.
+  await expect(
+    page.getByTestId('position-24').locator('[data-testid="checker-white"]')
+  ).toHaveCount(2);
 });
 
 test('a checker on the bar must enter — non-bar moves are blocked', async ({ page }) => {

@@ -280,9 +280,214 @@ export function DOUBLES_FOUR_USES(): Board {
  *     Sprint 5). After playing 4, checker on 1; die 3 from 1 -> -2.
  *     Either way only one die plays. With both dice individually
  *     playable, the higher die (4) must be played.
+ *
+ * NOTE (Sprint 5 update): now that bear-off is implemented, a die
+ * value carrying a checker off the board is no longer dropped — but
+ * this fixture doesn't put all 15 checkers in the home board, so
+ * `canBearOff` is false and the bear-off generator returns nothing.
+ * The original Sprint 4 reasoning therefore still holds.
  */
 export function ONE_DIE_BLOCKS_THE_OTHER(): Board {
   let b = emptyBoard();
   b = placeChecker(b, 'white', 5);
+  return b;
+}
+
+// =====================================================================
+// Sprint 5 fixtures — bear-off and win conditions.
+// =====================================================================
+
+/**
+ * White has all 15 of its checkers in the home board (points 1..6),
+ * spread out so several distinct bear-off and within-home-board moves
+ * are legal. No checkers on the bar; none borne off yet. Black has 15
+ * checkers parked benignly far away (mid-board on point 13) — enough
+ * to satisfy the 15-per-side invariant without tripping any home-board
+ * occupancy logic.
+ *
+ * Layout (white only — black mirrored on point 13):
+ *   - Point 1: 3 white checkers
+ *   - Point 2: 3 white checkers
+ *   - Point 3: 3 white checkers
+ *   - Point 4: 2 white checkers
+ *   - Point 5: 2 white checkers
+ *   - Point 6: 2 white checkers
+ *
+ * Sum: 15 checkers in points 1..6.
+ */
+export function WHITE_READY_TO_BEAR_OFF(): Board {
+  let b = emptyBoard();
+  for (let i = 0; i < 3; i++) b = placeChecker(b, 'white', 1);
+  for (let i = 0; i < 3; i++) b = placeChecker(b, 'white', 2);
+  for (let i = 0; i < 3; i++) b = placeChecker(b, 'white', 3);
+  for (let i = 0; i < 2; i++) b = placeChecker(b, 'white', 4);
+  for (let i = 0; i < 2; i++) b = placeChecker(b, 'white', 5);
+  for (let i = 0; i < 2; i++) b = placeChecker(b, 'white', 6);
+  // Black checkers parked away from white's home (point 13 is a
+  // standard "mid" parking spot). 15 black checkers stacked there —
+  // tests don't care about black's exact distribution.
+  for (let i = 0; i < 15; i++) b = placeChecker(b, 'black', 13);
+  return b;
+}
+
+/**
+ * White's only checker sits on point 3 (every other white checker has
+ * been borne off). With a die of 5, the overshoot rule allows white to
+ * bear that checker off — there's no higher home-board checker the die
+ * was meant to bear off first.
+ *
+ * Used as the canonical overshoot fixture. Black's 15 sit on point 13
+ * (out of the way).
+ */
+export function WHITE_BEAR_OFF_OVERSHOOT(): Board {
+  let b = emptyBoard();
+  b = placeChecker(b, 'white', 3);
+  // 14 white already off.
+  // We don't yet have a primitive for "bump off bucket" so build it
+  // by placing on 'off' which uses placeChecker's off-bucket path.
+  for (let i = 0; i < 14; i++) b = placeChecker(b, 'white', 'off');
+  for (let i = 0; i < 15; i++) b = placeChecker(b, 'black', 13);
+  return b;
+}
+
+/**
+ * 14 of white's 15 checkers are already borne off; one remains on
+ * point 1. With any white die (1..6), the 15th can bear off — exact-
+ * match for die 1, overshoot for 2..6. After the move, white wins.
+ *
+ * Used by win-classification tests (and by the e2e final-bear-off
+ * playthrough): pair this with a black layout that distinguishes
+ * normal vs. gammon vs. backgammon at the winning moment.
+ *
+ * Black's 15 checkers default to a "normal-loss" layout: 1 already
+ * borne off, 14 on point 24 (i.e. as far from home as possible).
+ * Other fixtures specialise this for gammon/backgammon scenarios.
+ */
+export function WHITE_NEAR_WIN(): Board {
+  let b = emptyBoard();
+  b = placeChecker(b, 'white', 1);
+  for (let i = 0; i < 14; i++) b = placeChecker(b, 'white', 'off');
+  // Black: one off (so it's a normal win once white finishes), the
+  // remaining 14 parked on point 24.
+  b = placeChecker(b, 'black', 'off');
+  for (let i = 0; i < 14; i++) b = placeChecker(b, 'black', 24);
+  return b;
+}
+
+/**
+ * Same as {@link WHITE_NEAR_WIN} but black has 0 borne off, and no
+ * black checker on the bar OR in white's home board (1..6). Once
+ * white bears off the last checker, the win classifies as a **gammon**
+ * (2 points).
+ *
+ * Black's 15 sit on point 24 — out of white's home and not on the
+ * bar.
+ */
+export function WHITE_GAMMON_SCENARIO(): Board {
+  let b = emptyBoard();
+  b = placeChecker(b, 'white', 1);
+  for (let i = 0; i < 14; i++) b = placeChecker(b, 'white', 'off');
+  // 0 off for black; all 15 on point 24.
+  for (let i = 0; i < 15; i++) b = placeChecker(b, 'black', 24);
+  return b;
+}
+
+/**
+ * Black has 0 borne off AND has at least one checker still in white's
+ * home board (point 4 in this fixture). Once white bears off the last
+ * checker, the win classifies as a **backgammon** (3 points).
+ *
+ * Layout: white last checker on point 1 (poised to bear off); black
+ * 1 checker on point 4 (white's home), 14 on point 24.
+ */
+export function WHITE_BACKGAMMON_SCENARIO(): Board {
+  let b = emptyBoard();
+  b = placeChecker(b, 'white', 1);
+  for (let i = 0; i < 14; i++) b = placeChecker(b, 'white', 'off');
+  // 0 off for black; one black in white's home (point 4), rest on 24.
+  b = placeChecker(b, 'black', 4);
+  for (let i = 0; i < 14; i++) b = placeChecker(b, 'black', 24);
+  return b;
+}
+
+/**
+ * Same as {@link WHITE_GAMMON_SCENARIO} but with one black checker on
+ * the bar (i.e. on the bar counts as "in the winner's home board" for
+ * backgammon classification per the standard rule).
+ */
+export function WHITE_BACKGAMMON_BAR_SCENARIO(): Board {
+  let b = emptyBoard();
+  b = placeChecker(b, 'white', 1);
+  for (let i = 0; i < 14; i++) b = placeChecker(b, 'white', 'off');
+  // One black on the bar; the rest on point 24.
+  b = placeChecker(b, 'black', 'bar');
+  for (let i = 0; i < 14; i++) b = placeChecker(b, 'black', 24);
+  return b;
+}
+
+/**
+ * Position where white has all 15 in the home board AND one of those
+ * checkers is on the bar. `canBearOff` must return false because the
+ * bar checker takes priority — bearing off is illegal until it has
+ * been entered. Constructed by placing 14 in points 1..6 and 1 on the
+ * bar.
+ */
+export function WHITE_HOME_WITH_BAR_CHECKER(): Board {
+  let b = emptyBoard();
+  // Distribute 14 in white's home.
+  const layout: ReadonlyArray<readonly [PointIndex, number]> = [
+    [1, 3],
+    [2, 3],
+    [3, 3],
+    [4, 2],
+    [5, 2],
+    [6, 1],
+  ];
+  for (const [p, n] of layout) {
+    for (let i = 0; i < n; i++) b = placeChecker(b, 'white', p);
+  }
+  b = placeChecker(b, 'white', 'bar');
+  for (let i = 0; i < 15; i++) b = placeChecker(b, 'black', 13);
+  return b;
+}
+
+/**
+ * 14 white checkers are home and 1 is still in the outer board (point
+ * 7). `canBearOff` must return false — the lone checker outside the
+ * home prevents bearing off.
+ */
+export function WHITE_NEARLY_HOME(): Board {
+  let b = emptyBoard();
+  b = placeChecker(b, 'white', 7);
+  // Distribute 14 across points 1..6.
+  const layout: ReadonlyArray<readonly [PointIndex, number]> = [
+    [1, 3],
+    [2, 3],
+    [3, 3],
+    [4, 2],
+    [5, 2],
+    [6, 1],
+  ];
+  for (const [p, n] of layout) {
+    for (let i = 0; i < n; i++) b = placeChecker(b, 'white', p);
+  }
+  for (let i = 0; i < 15; i++) b = placeChecker(b, 'black', 13);
+  return b;
+}
+
+/**
+ * Black-side mirror of {@link WHITE_READY_TO_BEAR_OFF}. All 15 of
+ * black's checkers in points 19..24; white parked benignly on point
+ * 12.
+ */
+export function BLACK_READY_TO_BEAR_OFF(): Board {
+  let b = emptyBoard();
+  for (let i = 0; i < 3; i++) b = placeChecker(b, 'black', 24);
+  for (let i = 0; i < 3; i++) b = placeChecker(b, 'black', 23);
+  for (let i = 0; i < 3; i++) b = placeChecker(b, 'black', 22);
+  for (let i = 0; i < 2; i++) b = placeChecker(b, 'black', 21);
+  for (let i = 0; i < 2; i++) b = placeChecker(b, 'black', 20);
+  for (let i = 0; i < 2; i++) b = placeChecker(b, 'black', 19);
+  for (let i = 0; i < 15; i++) b = placeChecker(b, 'white', 12);
   return b;
 }

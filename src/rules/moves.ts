@@ -20,8 +20,12 @@
  *   - Forced higher die: if exactly one of two distinct dice is playable
  *     from the current position, only that die is reflected as legal,
  *     and where both choices would arise, the higher one wins.
- *   - Bear-off, hit semantics, and turn-level legal-play search are
- *     **out of scope** for Sprint 3 — they land in Sprints 4 and 5.
+ *   - Sprint 5 adds bear-off: when {@link canBearOff} is true (all 15
+ *     of the side's checkers are in the home board), per-die moves
+ *     ending in `to: 'off'` are returned by {@link legalMoves} via the
+ *     {@link bearOffMoves} generator. The Sprint 4 turn-play search
+ *     picks these up unchanged because the search treats `'off'` as a
+ *     legal destination just like any other position.
  *
  * Architectural invariants (CLAUDE.md):
  *   - Pure module: no DOM, no React, no `localStorage`, no `window`.
@@ -32,6 +36,7 @@
  */
 
 import { type Board, type PointIndex, type Position, type Side, isPointIndex } from './board';
+import { bearOffMoves } from './bearOff';
 import type { DieValue } from '../dice/dice';
 
 /** A single-die move: pick up one checker at `from`, put it on `to`. */
@@ -94,10 +99,10 @@ function isBlocked(board: Board, side: Side, dest: PointIndex): boolean {
 /**
  * Compute the destination point for a non-bar, non-bear-off move.
  *
- * Returns null when the die would carry the checker off the board (the
- * bear-off case). Sprint 5 will turn that null into a real `'off'`
- * destination once bear-off legality is implemented; Sprint 3 simply
- * treats off-board landings as "not a legal point move yet".
+ * Returns null when the die would carry the checker off the board.
+ * Sprint 5 routes the bear-off case through a dedicated generator
+ * ({@link bearOffMoves}) because legality is gated on `canBearOff` and
+ * the standard overshoot/exact-match rules are non-trivial.
  */
 function pointDestination(side: Side, from: PointIndex, die: DieValue): PointIndex | null {
   const target = from + DIRECTION[side] * die;
@@ -191,16 +196,19 @@ function pointMoves(board: Board, side: Side, dice: ReadonlyArray<number>): Sing
  *     play it first. The full turn-level "play the higher die when
  *     only one die's worth of pips can be used across the entire turn"
  *     rule is enforced in Sprint 4.
- *   - **Bear-off.** Out of scope; the off-board target produced by a
- *     die that overshoots the lowest occupied point is currently
- *     dropped (returns null from {@link pointDestination}). Sprint 5
- *     will reinstate it as a legal `'off'` destination.
+ *   - **Bear-off (Sprint 5).** When `canBearOff` is true for the
+ *     side-to-move, per-die moves with `to: 'off'` are appended via
+ *     {@link bearOffMoves}. Implements the standard overshoot rule.
  */
 export function legalMoves(board: Board, side: Side, dice: ReadonlyArray<number>): SingleMove[] {
   if (board.bar[side] > 0) {
     return barEntryMoves(board, side, dice);
   }
-  return pointMoves(board, side, dice);
+  // Sprint 5: when the side has all 15 checkers in the home board,
+  // bear-off moves (`to: 'off'`) join the per-die move set. The
+  // bear-off generator returns `[]` whenever bear-off legality
+  // (`canBearOff`) is false, so this is a no-op in mid-game positions.
+  return [...pointMoves(board, side, dice), ...bearOffMoves(board, side, dice)];
 }
 
 /**

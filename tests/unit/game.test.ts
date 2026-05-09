@@ -247,3 +247,123 @@ describe('state/game: Sprint 4 — RollDice on a danced position', () => {
     expect(s1.lastTurnDanced).toBeNull();
   });
 });
+
+describe('state/game: Sprint 5 — bear-off and game-over flow', () => {
+  function nearWinBoard(blackOff = 1): Board {
+    let b = initialBoardEmpty();
+    b = withChecker(b, 'white', 1);
+    for (let i = 0; i < 14; i++) b = withChecker(b, 'white', 'off');
+    for (let i = 0; i < blackOff; i++) b = withChecker(b, 'black', 'off');
+    const remaining = 15 - blackOff;
+    for (let i = 0; i < remaining; i++) b = withChecker(b, 'black', 24);
+    return b;
+  }
+
+  it('bearing off the 15th white checker stamps a normal-win gameResult', () => {
+    const board = nearWinBoard(1);
+    const s0 = {
+      ...initialGameState(),
+      board,
+      dice: { d1: 1, d2: 6 } as const,
+    };
+    const rng = seededRng(0);
+    const s1 = reduce(s0, { type: 'MoveChecker', from: 1, to: 'off' }, rng);
+    expect(s1.board.off.white).toBe(15);
+    expect(s1.gameResult).not.toBeNull();
+    expect(s1.gameResult!.winner).toBe('white');
+    expect(s1.gameResult!.type).toBe('normal');
+    expect(s1.gameResult!.points).toBe(1);
+  });
+
+  it('bearing off the 15th white checker into a gammon scenario yields a gammon result', () => {
+    let board = initialBoardEmpty();
+    board = withChecker(board, 'white', 1);
+    for (let i = 0; i < 14; i++) board = withChecker(board, 'white', 'off');
+    // 0 off for black; all 15 black on point 24 (NOT in white's home).
+    for (let i = 0; i < 15; i++) board = withChecker(board, 'black', 24);
+    const s0 = { ...initialGameState(), board, dice: { d1: 1, d2: 6 } as const };
+    const rng = seededRng(0);
+    const s1 = reduce(s0, { type: 'MoveChecker', from: 1, to: 'off' }, rng);
+    expect(s1.gameResult!.type).toBe('gammon');
+    expect(s1.gameResult!.points).toBe(2);
+  });
+
+  it('bearing off the 15th into a backgammon scenario yields a backgammon result', () => {
+    let board = initialBoardEmpty();
+    board = withChecker(board, 'white', 1);
+    for (let i = 0; i < 14; i++) board = withChecker(board, 'white', 'off');
+    // black: 0 off; one in white's home, rest on 24.
+    board = withChecker(board, 'black', 4);
+    for (let i = 0; i < 14; i++) board = withChecker(board, 'black', 24);
+    const s0 = { ...initialGameState(), board, dice: { d1: 1, d2: 6 } as const };
+    const rng = seededRng(0);
+    const s1 = reduce(s0, { type: 'MoveChecker', from: 1, to: 'off' }, rng);
+    expect(s1.gameResult!.type).toBe('backgammon');
+    expect(s1.gameResult!.points).toBe(3);
+  });
+
+  it('a normal bear-off that does not finish the game leaves gameResult null', () => {
+    // White ready to bear off but with several checkers still home.
+    let board = initialBoardEmpty();
+    for (let i = 0; i < 3; i++) board = withChecker(board, 'white', 1);
+    for (let i = 0; i < 3; i++) board = withChecker(board, 'white', 2);
+    for (let i = 0; i < 3; i++) board = withChecker(board, 'white', 3);
+    for (let i = 0; i < 2; i++) board = withChecker(board, 'white', 4);
+    for (let i = 0; i < 2; i++) board = withChecker(board, 'white', 5);
+    for (let i = 0; i < 2; i++) board = withChecker(board, 'white', 6);
+    for (let i = 0; i < 15; i++) board = withChecker(board, 'black', 13);
+    const s0 = { ...initialGameState(), board, dice: { d1: 6, d2: 5 } as const };
+    const rng = seededRng(0);
+    const s1 = reduce(s0, { type: 'MoveChecker', from: 6, to: 'off' }, rng);
+    expect(s1.board.off.white).toBe(1);
+    expect(s1.gameResult).toBeNull();
+  });
+
+  it('rejects RollDice when gameResult is non-null (state unchanged)', () => {
+    const board = nearWinBoard(1);
+    const finished: Board = {
+      ...board,
+      points: board.points.map((p, i) => (i === 1 ? { count: 0, side: null } : p)),
+      off: { ...board.off, white: 15 },
+    };
+    const s0 = {
+      ...initialGameState(),
+      board: finished,
+      gameResult: { winner: 'white', loser: 'black', type: 'normal', points: 1 } as const,
+    };
+    const rng = seededRng(0);
+    const s1 = reduce(s0, { type: 'RollDice' }, rng);
+    expect(s1).toBe(s0);
+  });
+
+  it('rejects MoveChecker when gameResult is non-null (state unchanged)', () => {
+    const s0 = {
+      ...initialGameState(),
+      dice: { d1: 1, d2: 4 } as const,
+      gameResult: { winner: 'white', loser: 'black', type: 'normal', points: 1 } as const,
+    };
+    const rng = seededRng(0);
+    const s1 = reduce(s0, { type: 'MoveChecker', from: 24, to: 23 }, rng);
+    expect(s1).toBe(s0);
+  });
+
+  it('NewGame clears gameResult and resets the board to the starting position', () => {
+    const board = nearWinBoard(1);
+    const finished: Board = {
+      ...board,
+      points: board.points.map((p, i) => (i === 1 ? { count: 0, side: null } : p)),
+      off: { ...board.off, white: 15 },
+    };
+    const s0 = {
+      ...initialGameState(),
+      board: finished,
+      gameResult: { winner: 'white', loser: 'black', type: 'normal', points: 1 } as const,
+    };
+    const rng = seededRng(0);
+    const s1 = reduce(s0, { type: 'NewGame' }, rng);
+    expect(s1.gameResult).toBeNull();
+    expect(getPoint(s1.board, 24)).toEqual({ count: 2, side: 'white' });
+    expect(s1.board.off.white).toBe(0);
+    expect(s1.board.off.black).toBe(0);
+  });
+});

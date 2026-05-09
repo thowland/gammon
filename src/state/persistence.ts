@@ -88,5 +88,7 @@ function isPlainGameStateShape(v: unknown): v is GameState {
   // already filtered out by the schema-version check in `loadGame`,
   // but this keeps the shape gate honest.
   if (!('lastTurnDanced' in o)) return false;
+  // Sprint 5 (schema v3) adds `gameResult`. Same reasoning.
+  if (!('gameResult' in o)) return false;
   return true;
 }

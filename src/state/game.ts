@@ -31,11 +31,20 @@
  *   - **Schema bump to 2** because `lastTurnDanced` extends the
  *     persisted shape. ADR-0005 documents the call.
  *
+ * Sprint 5 additions:
+ *   - **Game-over detection.** After every `MoveChecker`, the reducer
+ *     calls `rules/win#checkGameOver`. If a side has borne off all 15
+ *     checkers, the result (winner/loser/type/points) is stamped into
+ *     `gameResult` and further `RollDice` / `MoveChecker` actions are
+ *     rejected. `NewGame` clears the result and resets the board.
+ *   - **Schema bump to 3** because `gameResult` extends the persisted
+ *     shape. ADR-0006 documents the call.
+ *
  * Pure module — no DOM, no React, no localStorage. The RNG is injected
  * by the consumer (the React provider; tests pass a seeded RNG).
  *
- * Sprint 6+ will add: per-die dice-consumption tracking, win
- * checking, undo/done. Keep this focused.
+ * Sprint 6+ will add: per-die dice-consumption tracking, undo/done.
+ * Keep this focused.
  */
 
 import {
@@ -48,6 +57,7 @@ import {
 } from '../rules/board';
 import { isLegalMove } from '../rules/moves';
 import { applySingleMove, isDanced } from '../rules/turnPlay';
+import { type GameResult, checkGameOver } from '../rules/win';
 import { type Dice, rollDice } from '../dice/dice';
 import type { Rng } from '../dice/rng';
 
@@ -63,8 +73,11 @@ import type { Rng } from '../dice/rng';
  *   - v2 (Sprint 4): adds `lastTurnDanced: Side | null` so the UI can
  *     surface the closed-board forfeit. v1 saves are discarded by
  *     `loadGame`, which is the documented v1-mismatch behaviour.
+ *   - v3 (Sprint 5): adds `gameResult: GameResult | null` so a finished
+ *     game (15 checkers borne off) can lock further moves and surface
+ *     the result panel. v2 saves are discarded by `loadGame`.
  */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 /** The full in-memory state managed by the reducer. */
 export interface GameState {
@@ -91,6 +104,16 @@ export interface GameState {
    * reloads so refreshing the page mid-dance doesn't lose the cue.
    */
   readonly lastTurnDanced: Side | null;
+  /**
+   * Result of the finished game, or `null` while the game is in
+   * progress. Set by the reducer after a `MoveChecker` that bears off
+   * the last checker. Once non-null, `RollDice` and `MoveChecker` are
+   * rejected — only `NewGame` clears it back to null.
+   *
+   * Sprint 7 will introduce match-level scoring; Sprint 5's reducer is
+   * single-game only and resets the board on `NewGame`.
+   */
+  readonly gameResult: GameResult | null;
 }
 
 /** Default starting state for a fresh game. */
@@ -104,6 +127,7 @@ export function initialGameState(): GameState {
     dice: null,
     selection: null,
     lastTurnDanced: null,
+    gameResult: null,
   };
 }
 
@@ -122,6 +146,10 @@ export type GameAction =
 export function reduce(state: GameState, action: GameAction, rng: Rng): GameState {
   switch (action.type) {
     case 'RollDice': {
+      // Sprint 5: once the game is over, lock further state changes
+      // (other than NewGame). The Roll button is hidden by the UI in
+      // this case, but the reducer still gates defensively.
+      if (state.gameResult !== null) return state;
       const dice = rollDice(rng);
       // Sprint 4: if the rolling side has any checker on the bar AND
       // no rolled die can enter, the turn is immediately forfeit.
@@ -139,6 +167,8 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
       return { ...state, dice, selection: null, lastTurnDanced: null };
     }
     case 'MoveChecker': {
+      // Sprint 5: lock during game-over.
+      if (state.gameResult !== null) return state;
       const { from, to } = action;
       if (!isPosition(from) || !isPosition(to)) return state;
       // Sprint 3: source must hold our checker AND the (from, to) pair
@@ -158,7 +188,18 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
       const die = dieForLegalMove(state, from, to);
       if (die === null) return state; // unreachable given isLegalMove
       const { board } = applySingleMove(state.board, { from, to, die }, state.sideToMove);
-      return { ...state, board, selection: null, lastTurnDanced: null };
+      // Sprint 5: after every move, check whether the moving side has
+      // borne off all 15 checkers. If so, classify the result and
+      // stamp it into state — further `RollDice` / `MoveChecker`
+      // actions are rejected until `NewGame`.
+      const gameResult = checkGameOver(board);
+      return {
+        ...state,
+        board,
+        selection: null,
+        lastTurnDanced: null,
+        gameResult,
+      };
     }
     case 'SelectSource': {
       const { position } = action;
