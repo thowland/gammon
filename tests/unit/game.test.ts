@@ -7,7 +7,21 @@ import {
   type GameAction,
 } from '../../src/state/game';
 import { seededRng } from '../../src/dice/rng';
-import { getPoint } from '../../src/rules/board';
+import {
+  type Board,
+  type Position,
+  type Side,
+  emptyBoard,
+  getPoint,
+  placeChecker,
+} from '../../src/rules/board';
+
+function initialBoardEmpty(): Board {
+  return emptyBoard();
+}
+function withChecker(b: Board, side: Side, pos: Position): Board {
+  return placeChecker(b, side, pos);
+}
 
 describe('state/game: initial state', () => {
   it('has the schema version pinned', () => {
@@ -177,5 +191,59 @@ describe('state/game: sideHasCheckerAt', () => {
     expect(sideHasCheckerAt(s, 1)).toBe(false); // black is on 1
     expect(sideHasCheckerAt(s, 'bar')).toBe(false);
     expect(sideHasCheckerAt(s, 'off')).toBe(false);
+  });
+});
+
+describe('state/game: Sprint 4 — hit semantics via MoveChecker', () => {
+  it('moving onto a blot sends the opposing checker to the bar', () => {
+    // Build a board: white on point 8, black blot on point 5. Dice (3, 4)
+    // gives white the legal 8 -> 5 move. The reducer should hit.
+    let board = initialBoardEmpty();
+    board = withChecker(board, 'white', 8);
+    board = withChecker(board, 'black', 5);
+    const s0 = {
+      ...initialGameState(),
+      board,
+      dice: { d1: 3, d2: 4 } as const,
+    };
+    const rng = seededRng(0);
+    const s1 = reduce(s0, { type: 'MoveChecker', from: 8, to: 5 }, rng);
+    expect(s1.board.points[5]).toEqual({ count: 1, side: 'white' });
+    expect(s1.board.points[8]).toEqual({ count: 0, side: null });
+    expect(s1.board.bar.black).toBe(1);
+    expect(s1.board.bar.white).toBe(0);
+  });
+
+  it('a non-hit move does not touch the bar', () => {
+    const s0 = { ...initialGameState(), dice: { d1: 1, d2: 4 } as const };
+    const rng = seededRng(0);
+    const s1 = reduce(s0, { type: 'MoveChecker', from: 24, to: 23 }, rng);
+    expect(s1.board.bar).toEqual({ white: 0, black: 0 });
+  });
+});
+
+describe('state/game: Sprint 4 — RollDice on a danced position', () => {
+  it('immediately ends the turn and stamps `lastTurnDanced`', () => {
+    // White on bar, black has a closed home board so any roll dances.
+    let board = initialBoardEmpty();
+    board = withChecker(board, 'white', 'bar');
+    for (let p = 19; p <= 24; p++) {
+      board = withChecker(board, 'black', p as 19 | 20 | 21 | 22 | 23 | 24);
+      board = withChecker(board, 'black', p as 19 | 20 | 21 | 22 | 23 | 24);
+    }
+    const s0 = { ...initialGameState(), board };
+    // Seed RNG so we get *some* roll; the dance check ignores actual values.
+    const rng = seededRng(123);
+    const s1 = reduce(s0, { type: 'RollDice' }, rng);
+    expect(s1.dice).toBeNull();
+    expect(s1.sideToMove).toBe('black');
+    expect(s1.lastTurnDanced).toBe('white');
+  });
+
+  it('a normal roll on a non-danced position clears any previous lastTurnDanced flag', () => {
+    const s0 = { ...initialGameState(), lastTurnDanced: 'white' as const };
+    const rng = seededRng(7);
+    const s1 = reduce(s0, { type: 'RollDice' }, rng);
+    expect(s1.lastTurnDanced).toBeNull();
   });
 });

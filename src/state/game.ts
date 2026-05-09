@@ -19,10 +19,22 @@
  *     reducer cannot accept a non-entry move while the side has a bar
  *     checker.
  *
+ * Sprint 4 additions:
+ *   - **Hitting.** `MoveChecker` now routes through
+ *     `rules/turnPlay#applySingleMove`, which sends a single opposing
+ *     checker on the destination point to the bar.
+ *   - **Dance forfeit.** `RollDice` consults `isDanced`; when the
+ *     rolling side cannot enter on either die, the turn ends
+ *     immediately: dice cleared, side-to-move advanced, and a
+ *     transient `lastTurnDanced` field set to the side that just
+ *     forfeited so the UI can flash a notice.
+ *   - **Schema bump to 2** because `lastTurnDanced` extends the
+ *     persisted shape. ADR-0005 documents the call.
+ *
  * Pure module — no DOM, no React, no localStorage. The RNG is injected
  * by the consumer (the React provider; tests pass a seeded RNG).
  *
- * Sprint 4+ will add: dice-consumption tracking, hit detection, win
+ * Sprint 6+ will add: per-die dice-consumption tracking, win
  * checking, undo/done. Keep this focused.
  */
 
@@ -32,10 +44,10 @@ import {
   type Side,
   initialBoard,
   isPosition,
-  moveOneChecker,
   getPoint,
 } from '../rules/board';
 import { isLegalMove } from '../rules/moves';
+import { applySingleMove, isDanced } from '../rules/turnPlay';
 import { type Dice, rollDice } from '../dice/dice';
 import type { Rng } from '../dice/rng';
 
@@ -45,8 +57,14 @@ import type { Rng } from '../dice/rng';
  * Bump whenever the on-disk shape of `GameState` changes. `loadGame` in
  * `state/persistence.ts` returns null on mismatch and the app starts a
  * fresh game.
+ *
+ * **History**
+ *   - v1 (Sprint 2): `{ board, sideToMove, dice, selection }`.
+ *   - v2 (Sprint 4): adds `lastTurnDanced: Side | null` so the UI can
+ *     surface the closed-board forfeit. v1 saves are discarded by
+ *     `loadGame`, which is the documented v1-mismatch behaviour.
  */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 /** The full in-memory state managed by the reducer. */
 export interface GameState {
@@ -65,6 +83,14 @@ export interface GameState {
    * here lets reducer tests cover the behaviour.
    */
   readonly selection: Position | null;
+  /**
+   * The side whose previous turn was forfeited because of a closed-
+   * board "dance" (bar checker, all six entry points blocked). Cleared
+   * on any subsequent action other than the dance itself. The UI uses
+   * this to flash a transient notice; persistence retains it across
+   * reloads so refreshing the page mid-dance doesn't lose the cue.
+   */
+  readonly lastTurnDanced: Side | null;
 }
 
 /** Default starting state for a fresh game. */
@@ -77,6 +103,7 @@ export function initialGameState(): GameState {
     sideToMove: 'white',
     dice: null,
     selection: null,
+    lastTurnDanced: null,
   };
 }
 
@@ -96,7 +123,20 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
   switch (action.type) {
     case 'RollDice': {
       const dice = rollDice(rng);
-      return { ...state, dice, selection: null };
+      // Sprint 4: if the rolling side has any checker on the bar AND
+      // no rolled die can enter, the turn is immediately forfeit.
+      // We surface this by clearing dice, advancing the side to move,
+      // and stamping `lastTurnDanced` for the UI's transient notice.
+      if (isDanced(state.board, state.sideToMove, dice)) {
+        return {
+          ...state,
+          dice: null,
+          selection: null,
+          sideToMove: state.sideToMove === 'white' ? 'black' : 'white',
+          lastTurnDanced: state.sideToMove,
+        };
+      }
+      return { ...state, dice, selection: null, lastTurnDanced: null };
     }
     case 'MoveChecker': {
       const { from, to } = action;
@@ -113,8 +153,12 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
         if (state.selection === null) return state;
         return { ...state, selection: null };
       }
-      const board = moveOneChecker(state.board, state.sideToMove, from, to);
-      return { ...state, board, selection: null };
+      // Sprint 4: route through `applySingleMove` so a landing on a
+      // single opposing blot sends that checker to the bar.
+      const die = dieForLegalMove(state, from, to);
+      if (die === null) return state; // unreachable given isLegalMove
+      const { board } = applySingleMove(state.board, { from, to, die }, state.sideToMove);
+      return { ...state, board, selection: null, lastTurnDanced: null };
     }
     case 'SelectSource': {
       const { position } = action;
@@ -137,6 +181,34 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
       return initialGameState();
     }
   }
+}
+
+/**
+ * The die value used by a `(from -> to)` move under the current state.
+ *
+ * Local helper so the reducer doesn't need to depend on
+ * `rules/moves#dieForMove`'s tie-break details — it only cares that
+ * *some* die is consumed. Returns null when no legal die exists.
+ */
+function dieForLegalMove(
+  state: GameState,
+  from: Position,
+  to: Position
+): 1 | 2 | 3 | 4 | 5 | 6 | null {
+  const dice = remainingDieValues(state.dice);
+  if (dice.length === 0) return null;
+  // Match the lowest-die-first tie-break used elsewhere; the actual
+  // value chosen doesn't affect hit semantics.
+  const candidates: number[] = [];
+  for (const d of dice) {
+    if (!candidates.includes(d) && d >= 1 && d <= 6) candidates.push(d);
+  }
+  for (const d of candidates) {
+    if (isLegalMove(state.board, state.sideToMove, [d], from, to)) {
+      return d as 1 | 2 | 3 | 4 | 5 | 6;
+    }
+  }
+  return null;
 }
 
 /**

@@ -22,7 +22,7 @@ import { test, expect, type Page } from '@playwright/test';
  */
 
 const STORAGE_KEY = 'gammon:gameState';
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 interface PointShape {
   count: number;
@@ -69,6 +69,7 @@ async function seedState(page: Page, opts: SeedOpts = {}): Promise<void> {
     sideToMove: opts.side ?? 'white',
     dice: opts.d1 !== undefined && opts.d2 !== undefined ? { d1: opts.d1, d2: opts.d2 } : null,
     selection: null,
+    lastTurnDanced: null,
   };
   const blob = JSON.stringify(state);
   // Wait for GameProvider's mount-side `saveGame` effect to have
@@ -241,6 +242,61 @@ test('legal move is accepted and the board state updates', async ({ page }) => {
   await expect(
     page.getByTestId('position-20').locator('[data-testid="checker-white"]')
   ).toHaveCount(1);
+});
+
+test('Sprint 4 — moving onto a blot hits the opposing checker (lands on the bar)', async ({
+  page,
+}) => {
+  // Custom layout: white on point 8, black blot on point 5. Dice (3, 4)
+  // — die 3 plays 8 -> 5 and hits.
+  const points = emptyPoints();
+  points[8] = { count: 1, side: 'white' };
+  points[5] = { count: 1, side: 'black' };
+  await seedState(page, { d1: 3, d2: 4, points });
+
+  const source = page.getByTestId('hit-8');
+  const dest = page.getByTestId('hit-5');
+  await source.dispatchEvent('pointerdown', { button: 0, pointerId: 1 });
+  await source.dispatchEvent('pointerup', { button: 0, pointerId: 1 });
+  await dest.dispatchEvent('pointerdown', { button: 0, pointerId: 1 });
+  await dest.dispatchEvent('pointerup', { button: 0, pointerId: 1 });
+
+  // After the hit: point 5 holds 1 white checker; black is on the bar.
+  await expect(page.getByTestId('position-5').locator('[data-testid="checker-white"]')).toHaveCount(
+    1
+  );
+  await expect(
+    page.getByTestId('position-bar').locator('[data-testid="checker-black"]')
+  ).toHaveCount(1);
+});
+
+test('Sprint 4 — rolling on a closed-board dance immediately ends the turn', async ({ page }) => {
+  // White on bar, black home board fully closed. Any roll dances.
+  const points = emptyPoints();
+  for (const p of [19, 20, 21, 22, 23, 24]) {
+    points[p] = { count: 2, side: 'black' };
+  }
+  await seedState(page, {
+    points,
+    bar: { white: 1, black: 0 },
+    side: 'white',
+    // No dice seeded — we want the user to click Roll.
+  });
+
+  // Confirm side-to-move is white before rolling.
+  await expect(page.getByTestId('side-to-move')).toContainText('white');
+
+  // Click Roll. Production RNG is used (any roll), but `isDanced`
+  // ignores the actual values and verifies entry blocked-ness.
+  await page.getByTestId('roll-button').click();
+
+  // Turn passes to black; dice cleared; danced-notice surfaces.
+  await expect(page.getByTestId('side-to-move')).toContainText('black');
+  await expect(page.getByTestId('danced-notice')).toBeVisible();
+  await expect(page.getByTestId('danced-notice')).toHaveAttribute('data-danced-side', 'white');
+  // Dice display reset to placeholder (data-die-value is empty after a dance).
+  await expect(page.getByTestId('die-1')).toHaveAttribute('data-die-value', '');
+  await expect(page.getByTestId('die-2')).toHaveAttribute('data-die-value', '');
 });
 
 test('a checker on the bar must enter — non-bar moves are blocked', async ({ page }) => {

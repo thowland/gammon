@@ -84,5 +84,9 @@ function isPlainGameStateShape(v: unknown): v is GameState {
   if (o.sideToMove !== 'white' && o.sideToMove !== 'black') return false;
   if (!('dice' in o)) return false;
   if (!('selection' in o)) return false;
+  // Sprint 4 (schema v2) added `lastTurnDanced`. Older v1 saves are
+  // already filtered out by the schema-version check in `loadGame`,
+  // but this keeps the shape gate honest.
+  if (!('lastTurnDanced' in o)) return false;
   return true;
 }

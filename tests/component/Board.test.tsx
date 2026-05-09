@@ -159,7 +159,7 @@ describe('Bar and OffTray render checkers when occupied', () => {
     // Build a state with bar/off populated, then render via initialState
     // override on the provider.
     const state = {
-      schemaVersion: 1 as const,
+      schemaVersion: 2 as const,
       board: {
         points: Array.from({ length: 25 }, () => ({ count: 0, side: null as null })),
         bar: { white: 1, black: 1 },
@@ -168,6 +168,7 @@ describe('Bar and OffTray render checkers when occupied', () => {
       sideToMove: 'white' as const,
       dice: null,
       selection: null,
+      lastTurnDanced: null,
     };
     const storage = new MemoryStorage();
     render(
