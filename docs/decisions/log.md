@@ -1,0 +1,8 @@
+# Decision log
+
+Running index of architectural decisions. Newest entries at the top.
+
+| Date       | ID                                        | Title                                                                                    | Status   |
+| ---------- | ----------------------------------------- | ---------------------------------------------------------------------------------------- | -------- |
+| 2026-05-09 | [ADR-0002](./0002-package-manager-npm.md) | Use npm as the package manager (not pnpm)                                                | Accepted |
+| 2026-05-09 | [ADR-0001](./0001-tooling-choices.md)     | Sprint 1 tooling stack (Vite, React 19, TS strict, Vitest, RTL, Playwright, ESLint flat) | Accepted |
