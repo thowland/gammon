@@ -71,7 +71,7 @@ Agents are invoked with a self-contained brief that includes the sprint's goal, 
 
 **Deliverables**
 
-- A repo where `pnpm install && pnpm test && pnpm test:e2e && pnpm lint` all pass.
+- A repo where `npm install && npm test && npm run test:e2e && npm run lint` all pass.
 - A "Hello, Gammon" page that renders.
 - ADR-0001: tooling choices (Vite, React, TS strict, Vitest, Playwright, ESLint flat).
 
@@ -319,7 +319,7 @@ Standard DoD plus a manual visual review (the orchestrator opens the app on at l
 **Deliverables**
 
 - Keyboard-only and touch-only full-game playthroughs both working.
-- Dice fairness test in CI-equivalent (since no CI yet, in the local `pnpm test` set).
+- Dice fairness test in CI-equivalent (since no CI yet, in the local `npm test` set).
 
 **Definition of done**
 

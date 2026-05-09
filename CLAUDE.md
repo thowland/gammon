@@ -17,21 +17,23 @@ When the user asks for work, locate it in the sprint plan first. Sprints are int
 
 Pre-implementation. The repo contains the PRD and the plan only. Sprint 1 will scaffold Vite + React 19 + TypeScript (strict), ESLint flat config, Prettier, Vitest, React Testing Library, Playwright (desktop Chrome + iPad-Safari emulation profiles), husky pre-commit, and the directory layout in PRD §5.2.
 
-After Sprint 1 the canonical commands will be:
+Canonical commands (defined in `package.json`):
 
 ```
-pnpm install        # install
-pnpm dev            # local dev server
-pnpm build          # production build
-pnpm test           # unit + integration + component (Vitest)
-pnpm test -- <file> # run a single test file
-pnpm test:e2e       # Playwright (desktop + iPad emulation)
-pnpm lint           # ESLint + Prettier check
-pnpm coverage       # coverage report (gate: 80% line, 95%+ on pure modules)
-pnpm typecheck      # tsc --noEmit
+npm install              # install
+npm run dev              # local dev server
+npm run build            # production build
+npm test                 # unit + integration + component (Vitest)
+npm test -- <file>       # run a single test file
+npm run test:watch       # Vitest in watch mode
+npm run test:e2e         # Playwright (desktop Chrome + iPad-Safari emulation)
+npm run lint             # ESLint + Prettier check
+npm run lint:fix         # ESLint + Prettier autofix
+npm run coverage         # coverage report (gate: 80% line, 95%+ on pure modules)
+npm run typecheck        # tsc --noEmit
 ```
 
-Until Sprint 1 lands, none of these exist. Don't claim a command works without verifying.
+The package manager is **npm**, not pnpm — see `docs/decisions/0002-package-manager-npm.md`. Don't claim a command works without verifying.
 
 ## Architectural invariants (easy to break — please don't)
 
