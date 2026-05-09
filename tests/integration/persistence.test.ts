@@ -45,6 +45,9 @@ describe('state/persistence: save / load round-trip', () => {
     const rng = seededRng(7);
     let s = initialGameState();
     s = reduce(s, { type: 'RollDice' }, rng);
+    // Pin dice to a value that makes 24->23 legal so this test is
+    // independent of the RNG schedule.
+    s = { ...s, dice: { d1: 1, d2: 4 } };
     s = reduce(s, { type: 'MoveChecker', from: 24, to: 23 }, rng);
     saveGame(s, storage);
     expect(loadGame(storage)).toEqual(s);

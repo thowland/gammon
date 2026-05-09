@@ -50,8 +50,19 @@ describe('state/game: RollDice', () => {
 
 describe('state/game: MoveChecker', () => {
   const rng = seededRng(0);
+  /**
+   * Build a state whose dice make 24->23 (white, die=1) legal. Sprint 3
+   * enforces legality so we have to give the reducer a die that fits.
+   */
+  function ready24to23(): ReturnType<typeof initialGameState> {
+    return {
+      ...initialGameState(),
+      dice: { d1: 1, d2: 4 },
+    };
+  }
+
   it('moves a checker between two valid positions', () => {
-    const s0 = initialGameState();
+    const s0 = ready24to23();
     const action: GameAction = { type: 'MoveChecker', from: 24, to: 23 };
     const s1 = reduce(s0, action, rng);
     expect(getPoint(s1.board, 24)).toEqual({ count: 1, side: 'white' });
@@ -59,23 +70,44 @@ describe('state/game: MoveChecker', () => {
   });
 
   it('is a no-op when source has no checker of the moving side', () => {
-    const s0 = initialGameState();
+    const s0 = ready24to23();
     // Point 1 has black checkers; white can't move from there.
     const s1 = reduce(s0, { type: 'MoveChecker', from: 1, to: 2 }, rng);
     expect(s1).toBe(s0);
   });
 
   it('is a no-op when source is empty', () => {
-    const s0 = initialGameState();
+    const s0 = ready24to23();
     const s1 = reduce(s0, { type: 'MoveChecker', from: 5, to: 4 }, rng);
     expect(s1).toBe(s0);
   });
 
   it('is a no-op when from/to are not valid positions', () => {
-    const s0 = initialGameState();
+    const s0 = ready24to23();
     const bad = { type: 'MoveChecker', from: 0, to: 25 } as unknown as GameAction;
     const s1 = reduce(s0, bad, rng);
     expect(s1).toBe(s0);
+  });
+
+  it('is a no-op when no dice have been rolled', () => {
+    const s0 = initialGameState();
+    const s1 = reduce(s0, { type: 'MoveChecker', from: 24, to: 23 }, rng);
+    expect(s1).toBe(s0);
+  });
+
+  it('rejects an illegal destination (range / direction mismatch)', () => {
+    const s0 = ready24to23();
+    // White on 24 moving to 22 needs a 2; we only have 1 and 4.
+    const s1 = reduce(s0, { type: 'MoveChecker', from: 24, to: 22 }, rng);
+    expect(s1.board).toBe(s0.board);
+  });
+
+  it('clears selection when an illegal move is dispatched and selection was set', () => {
+    const base = { ...initialGameState(), dice: { d1: 1, d2: 4 } as const };
+    const sel = reduce(base, { type: 'SelectSource', position: 24 }, rng);
+    const after = reduce(sel, { type: 'MoveChecker', from: 24, to: 22 }, rng);
+    expect(after.selection).toBeNull();
+    expect(after.board).toBe(sel.board);
   });
 });
 
@@ -123,7 +155,12 @@ describe('state/game: SelectSource and tap-source-twice cancellation', () => {
 describe('state/game: NewGame', () => {
   it('returns a fresh initial state', () => {
     const rng = seededRng(0);
+    // Roll then dispatch a legal move (whichever die value lets 24 ->
+    // (24-die) be legal). For seed 0 we control the dice ourselves to
+    // keep this test independent of the seed schedule.
     let s = reduce(initialGameState(), { type: 'RollDice' }, rng);
+    // Force-known dice so a legal move is reachable regardless of seed.
+    s = { ...s, dice: { d1: 1, d2: 4 } };
     s = reduce(s, { type: 'MoveChecker', from: 24, to: 23 }, rng);
     expect(s.dice).not.toBeNull();
     s = reduce(s, { type: 'NewGame' }, rng);

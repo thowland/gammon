@@ -6,6 +6,7 @@ import { GameProvider } from '../../src/ui/GameProvider';
 import { Board } from '../../src/ui/Board';
 import { Controls } from '../../src/ui/Controls';
 import { seededRng } from '../../src/dice/rng';
+import { initialGameState } from '../../src/state/game';
 import type { StorageLike } from '../../src/state/persistence';
 
 class MemoryStorage implements StorageLike {
@@ -21,10 +22,33 @@ class MemoryStorage implements StorageLike {
   }
 }
 
+/**
+ * Default render keeps dice = null so Sprint 2 tests (e.g. the Roll
+ * button assertion that the display starts blank) keep passing.
+ * Tests that need to make a move can pass pre-rolled dice via
+ * `renderAppWith({ d1, d2 })`.
+ */
 function renderApp(): { storage: MemoryStorage } {
   const storage = new MemoryStorage();
   render(
     <GameProvider rng={seededRng(1)} storage={storage}>
+      <Controls />
+      <Board />
+    </GameProvider>
+  );
+  return { storage };
+}
+
+function renderAppWithDice(
+  d1: 1 | 2 | 3 | 4 | 5 | 6,
+  d2: 1 | 2 | 3 | 4 | 5 | 6
+): {
+  storage: MemoryStorage;
+} {
+  const storage = new MemoryStorage();
+  const initial = { ...initialGameState(), dice: { d1, d2 } };
+  render(
+    <GameProvider rng={seededRng(1)} storage={storage} initialState={initial}>
       <Controls />
       <Board />
     </GameProvider>
@@ -77,7 +101,7 @@ describe('Roll button', () => {
 
 describe('Click-and-click move flow', () => {
   it('moves one white checker from 24 to 23 via two pointerdowns', () => {
-    renderApp();
+    renderAppWithDice(1, 4);
     const source = screen.getByTestId('hit-24');
     const dest = screen.getByTestId('hit-23');
     // First click: select source. We use fireEvent because user-event doesn't
@@ -164,10 +188,12 @@ describe('Bar and OffTray render checkers when occupied', () => {
 
 describe('Drag-and-drop move flow', () => {
   it('commits a move on pointerup over a different position when drag exceeded threshold', () => {
-    renderApp();
+    // Drag from white's 13 to 11 (die value 2) — still hits an empty
+    // point, easy to assert. We need a die that makes 13 -> 11 legal.
+    renderAppWithDice(2, 5);
 
-    const source = screen.getByTestId('hit-24');
-    const dest = screen.getByTestId('hit-13');
+    const source = screen.getByTestId('hit-13');
+    const dest = screen.getByTestId('hit-11');
 
     // pointerdown on source
     fireEvent.pointerDown(source, { pointerId: 1, button: 0, clientX: 100, clientY: 100 });
@@ -177,11 +203,10 @@ describe('Drag-and-drop move flow', () => {
     fireEvent.pointerUp(dest, { pointerId: 1, button: 0, clientX: 300, clientY: 100 });
 
     const p13 = screen.getByTestId('position-13');
-    const p24 = screen.getByTestId('position-24');
-    // p24 was 2 → now 1; p13 was 5 → now 6 (which renders as 5 visible + count label)
-    expect(within(p24).getAllByTestId('checker-white').length).toBe(1);
-    // 5 visible checkers + count label
-    expect(within(p13).getAllByTestId('checker-white').length).toBe(5);
+    const p11 = screen.getByTestId('position-11');
+    // p13 was 5 → now 4; p11 was empty → now 1.
+    expect(within(p13).getAllByTestId('checker-white').length).toBe(4);
+    expect(within(p11).getAllByTestId('checker-white').length).toBe(1);
   });
 
   it('cancels via pointerup off-board when active drag has no target', () => {
@@ -232,7 +257,7 @@ describe('Drag-and-drop move flow', () => {
   });
 
   it('NewGame button resets the board', () => {
-    renderApp();
+    renderAppWithDice(1, 4);
 
     const source = screen.getByTestId('hit-24');
     const dest = screen.getByTestId('hit-23');

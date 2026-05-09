@@ -1,16 +1,98 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 
 /**
- * Sprint 2 e2e: load -> roll -> click-and-click move -> reload (state
- * persists) -> drag-and-drop move (lands on the right point).
+ * E2E: load -> (optionally seed state) -> click-and-click move
+ * -> reload (state persists) -> drag-and-drop move (lands on the right
+ * point) -> illegal-move tests (Sprint 3) -> bar entry tests (Sprint 3).
  *
  * Runs on both the desktop-chrome and ipad-safari (webkit) Playwright
  * profiles. Drag-and-drop on webkit needs `mouse.move` / `mouse.down` /
  * `mouse.up` rather than `dragTo()` because we use pointer events
  * exclusively (per CLAUDE.md invariant 4).
+ *
+ * Sprint 3 changed move acceptance: the rules engine now rejects
+ * illegal moves at the reducer level, so e2e tests can no longer
+ * assume the random-rolled dice are compatible with whichever move
+ * they want to make. Tests that perform moves seed an initial state
+ * (with known dice) into localStorage before reloading the page; the
+ * GameProvider's persistence path picks that up and skips its
+ * default-state initialiser. See `seedState` below for the precise
+ * wait-for-saveGame-effect dance that prevents a race against the
+ * provider's mount-side persistence write.
  */
 
 const STORAGE_KEY = 'gammon:gameState';
+const SCHEMA_VERSION = 1;
+
+interface PointShape {
+  count: number;
+  side: 'white' | 'black' | null;
+}
+
+function emptyPoints(): PointShape[] {
+  return Array.from({ length: 25 }, () => ({ count: 0, side: null }));
+}
+
+function startingPoints(): PointShape[] {
+  const pts = emptyPoints();
+  // White
+  pts[24] = { count: 2, side: 'white' };
+  pts[13] = { count: 5, side: 'white' };
+  pts[8] = { count: 3, side: 'white' };
+  pts[6] = { count: 5, side: 'white' };
+  // Black
+  pts[1] = { count: 2, side: 'black' };
+  pts[12] = { count: 5, side: 'black' };
+  pts[17] = { count: 3, side: 'black' };
+  pts[19] = { count: 5, side: 'black' };
+  return pts;
+}
+
+interface SeedOpts {
+  readonly d1?: 1 | 2 | 3 | 4 | 5 | 6;
+  readonly d2?: 1 | 2 | 3 | 4 | 5 | 6;
+  readonly side?: 'white' | 'black';
+  /** When set, replaces the default starting points. */
+  readonly points?: PointShape[];
+  readonly bar?: { white: number; black: number };
+  readonly off?: { white: number; black: number };
+}
+
+async function seedState(page: Page, opts: SeedOpts = {}): Promise<void> {
+  const state = {
+    schemaVersion: SCHEMA_VERSION,
+    board: {
+      points: opts.points ?? startingPoints(),
+      bar: opts.bar ?? { white: 0, black: 0 },
+      off: opts.off ?? { white: 0, black: 0 },
+    },
+    sideToMove: opts.side ?? 'white',
+    dice: opts.d1 !== undefined && opts.d2 !== undefined ? { d1: opts.d1, d2: opts.d2 } : null,
+    selection: null,
+  };
+  const blob = JSON.stringify(state);
+  // Wait for GameProvider's mount-side `saveGame` effect to have
+  // fired — signalled by the storage key being populated. Without
+  // this gate, our `setItem` below can land BEFORE the first save
+  // effect, which then overwrites our seed with `initialGameState`
+  // on the next React tick. That race was visible only on the
+  // iPad-safari profile under parallel workers; the wait is cheap on
+  // both.
+  await page.waitForFunction(
+    (key) => window.localStorage.getItem(key as string) !== null,
+    STORAGE_KEY
+  );
+  await page.evaluate(
+    ([key, value]) => window.localStorage.setItem(key as string, value as string),
+    [STORAGE_KEY, blob]
+  );
+  await page.reload();
+  await expect(page.getByTestId('board-svg')).toBeVisible();
+  if (opts.d1 !== undefined && opts.d2 !== undefined) {
+    await expect(page.getByTestId('die-1')).toHaveAttribute('data-die-value', String(opts.d1));
+    await expect(page.getByTestId('die-2')).toHaveAttribute('data-die-value', String(opts.d2));
+  }
+}
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -22,8 +104,6 @@ test.beforeEach(async ({ page }) => {
 
 test('initial board renders with 15+15 starting checkers', async ({ page }) => {
   await expect(page).toHaveTitle('Gammon');
-  // Use locators of testids; counted attribute selector matches all
-  // checker circles regardless of position.
   await expect(page.getByTestId('board-svg')).toBeVisible();
   await expect(page.getByTestId('checker-white')).toHaveCount(15);
   await expect(page.getByTestId('checker-black')).toHaveCount(15);
@@ -38,26 +118,20 @@ test('roll updates the dice display', async ({ page }) => {
 });
 
 test('click-and-click moves a checker and persists across reload', async ({ page }) => {
-  await page.getByTestId('roll-button').click();
+  // Seed with dice (1, 4) so 24 -> 23 (die 1) is a legal white move.
+  await seedState(page, { d1: 1, d2: 4 });
 
-  // Click point 24 (white source), then point 23 (destination).
-  // We dispatch through the wrapping hit-area rect so touch is well-served.
   const source = page.getByTestId('hit-24');
   const dest = page.getByTestId('hit-23');
 
-  // Tap source (selects), tap destination (commits).
-  // Use dispatch of pointer events to bypass dragTo gestures and match
-  // the input model the Board uses.
   await source.dispatchEvent('pointerdown', { button: 0, pointerId: 1 });
   await source.dispatchEvent('pointerup', { button: 0, pointerId: 1 });
   await dest.dispatchEvent('pointerdown', { button: 0, pointerId: 1 });
   await dest.dispatchEvent('pointerup', { button: 0, pointerId: 1 });
 
-  // Inspect the SVG: point 23 should now have one white checker.
   const whitesAt23 = page.getByTestId('position-23').locator('[data-testid="checker-white"]');
   await expect(whitesAt23).toHaveCount(1);
 
-  // Now reload and verify state persisted.
   await page.reload();
   const whitesAt23AfterReload = page
     .getByTestId('position-23')
@@ -66,11 +140,9 @@ test('click-and-click moves a checker and persists across reload', async ({ page
 });
 
 test('drag-and-drop moves a checker to the dropped position', async ({ page }) => {
-  // Drag from point 13 (5 white checkers) to point 7 (empty initially).
-  //
-  // Direct dispatchEvent of pointer events on the elements bypasses the
-  // Playwright mouse driver, ensuring identical input flow on chromium
-  // and webkit (the iPad-Safari profile).
+  // 13 -> 7 (die 6) is a legal white move; we seed dice (6, 5).
+  await seedState(page, { d1: 6, d2: 5 });
+
   const source = page.getByTestId('hit-13');
   const dest = page.getByTestId('hit-7');
   const sourceBox = await source.boundingBox();
@@ -89,7 +161,6 @@ test('drag-and-drop moves a checker to the dropped position', async ({ page }) =
     clientX: sourceCx,
     clientY: sourceCy,
   });
-  // Move past the drag threshold (DRAG_THRESHOLD = 6 px in Board.tsx).
   await source.dispatchEvent('pointermove', {
     pointerId: 1,
     pointerType: 'mouse',
@@ -110,11 +181,8 @@ test('drag-and-drop moves a checker to the dropped position', async ({ page }) =
     clientY: destCy,
   });
 
-  // Point 7 should now have one white checker (was empty).
   const whitesAt7 = page.getByTestId('position-7').locator('[data-testid="checker-white"]');
   await expect(whitesAt7).toHaveCount(1);
-
-  // And point 13 should have lost one (4 visible).
   const whitesAt13 = page.getByTestId('position-13').locator('[data-testid="checker-white"]');
   await expect(whitesAt13).toHaveCount(4);
 });
@@ -127,4 +195,87 @@ test('tapping the same source twice cancels the selection', async ({ page }) => 
   await source.dispatchEvent('pointerdown', { button: 0, pointerId: 1 });
   await source.dispatchEvent('pointerup', { button: 0, pointerId: 1 });
   await expect(page.getByTestId('position-24')).toHaveAttribute('data-selected', 'false');
+});
+
+test('illegal click-to-click move is rejected (board state unchanged, dice still shown)', async ({
+  page,
+}) => {
+  // Seed dice (1, 4); 24 -> 18 needs a 6 — illegal under these dice.
+  await seedState(page, { d1: 1, d2: 4 });
+
+  const source = page.getByTestId('hit-24');
+  const dest = page.getByTestId('hit-18');
+
+  await source.dispatchEvent('pointerdown', { button: 0, pointerId: 1 });
+  await source.dispatchEvent('pointerup', { button: 0, pointerId: 1 });
+  await dest.dispatchEvent('pointerdown', { button: 0, pointerId: 1 });
+  await dest.dispatchEvent('pointerup', { button: 0, pointerId: 1 });
+
+  // Point 24 still has 2 white checkers; point 18 still empty.
+  await expect(
+    page.getByTestId('position-24').locator('[data-testid="checker-white"]')
+  ).toHaveCount(2);
+  await expect(
+    page.getByTestId('position-18').locator('[data-testid="checker-white"]')
+  ).toHaveCount(0);
+  // Dice still display the rolled values.
+  await expect(page.getByTestId('die-1')).toHaveAttribute('data-die-value', '1');
+  await expect(page.getByTestId('die-2')).toHaveAttribute('data-die-value', '4');
+});
+
+test('legal move is accepted and the board state updates', async ({ page }) => {
+  await seedState(page, { d1: 1, d2: 4 });
+
+  const source = page.getByTestId('hit-24');
+  const dest = page.getByTestId('hit-20');
+
+  await source.dispatchEvent('pointerdown', { button: 0, pointerId: 1 });
+  await source.dispatchEvent('pointerup', { button: 0, pointerId: 1 });
+  await dest.dispatchEvent('pointerdown', { button: 0, pointerId: 1 });
+  await dest.dispatchEvent('pointerup', { button: 0, pointerId: 1 });
+
+  // 24 -> 20 needs die 4; succeeds.
+  await expect(
+    page.getByTestId('position-24').locator('[data-testid="checker-white"]')
+  ).toHaveCount(1);
+  await expect(
+    page.getByTestId('position-20').locator('[data-testid="checker-white"]')
+  ).toHaveCount(1);
+});
+
+test('a checker on the bar must enter — non-bar moves are blocked', async ({ page }) => {
+  // White has one checker on the bar; standard starting points.
+  // Dice (1, 4): die=1 enters white on point 24; die=4 enters on 21.
+  // Both 24 and 21 are not blocked (24 is white-owned; 21 is empty).
+  await seedState(page, {
+    d1: 1,
+    d2: 4,
+    bar: { white: 1, black: 0 },
+  });
+
+  // Trying to move from a non-bar position (point 13) must be a no-op.
+  const wrongSource = page.getByTestId('hit-13');
+  const wrongDest = page.getByTestId('hit-12');
+  await wrongSource.dispatchEvent('pointerdown', { button: 0, pointerId: 1 });
+  await wrongSource.dispatchEvent('pointerup', { button: 0, pointerId: 1 });
+  await wrongDest.dispatchEvent('pointerdown', { button: 0, pointerId: 1 });
+  await wrongDest.dispatchEvent('pointerup', { button: 0, pointerId: 1 });
+
+  // Point 13 still has 5 white checkers.
+  await expect(
+    page.getByTestId('position-13').locator('[data-testid="checker-white"]')
+  ).toHaveCount(5);
+
+  // The legal bar entry succeeds: bar -> 24 (die 1) is legal.
+  const bar = page.getByTestId('position-bar');
+  const home24 = page.getByTestId('hit-24');
+  await bar.dispatchEvent('pointerdown', { button: 0, pointerId: 1 });
+  await bar.dispatchEvent('pointerup', { button: 0, pointerId: 1 });
+  await home24.dispatchEvent('pointerdown', { button: 0, pointerId: 1 });
+  await home24.dispatchEvent('pointerup', { button: 0, pointerId: 1 });
+
+  // Point 24 now has 3 white checkers (2 starting + 1 from bar).
+  await expect(
+    page.getByTestId('position-24').locator('[data-testid="checker-white"]')
+  ).toHaveCount(3);
 });

@@ -1,12 +1,20 @@
 import type { ReactElement } from 'react';
 import type { PointIndex, PointState } from '../rules/board';
 import { Checker } from './Checker';
-import { POINT_WIDTH, checkerStackY, pointGeometry, positionTestId } from './layout';
+import {
+  CHECKER_RADIUS,
+  POINT_WIDTH,
+  checkerStackY,
+  pointGeometry,
+  positionTestId,
+} from './layout';
 
 export interface PointProps {
   readonly index: PointIndex;
   readonly state: PointState;
   readonly selected: boolean;
+  /** True when this point is a legal destination for the current selection. */
+  readonly legalTarget?: boolean;
 }
 
 /**
@@ -15,8 +23,12 @@ export interface PointProps {
  * Pointer events are handled by the Board's root `<svg>` element via
  * delegation; this component is a leaf renderer plus the `data-position`
  * hook the delegating handler uses to identify the target point.
+ *
+ * Sprint 3 adds the `legalTarget` prop: when set, the point renders a
+ * coloured halo so tap-to-show-legal-destinations can highlight legal
+ * targets without conflicting with the existing `selected` styling.
  */
-export function Point({ index, state, selected }: PointProps): ReactElement {
+export function Point({ index, state, selected, legalTarget = false }: PointProps): ReactElement {
   const geom = pointGeometry(index);
   const triangle = trianglePath(geom.x, geom.baseY, geom.tipY, POINT_WIDTH);
   // Alternate light/dark triangles based on parity (Sprint 9 polish-ready).
@@ -26,6 +38,7 @@ export function Point({ index, state, selected }: PointProps): ReactElement {
       data-position={index}
       data-testid={positionTestId(index)}
       data-selected={selected ? 'true' : 'false'}
+      data-legal-target={legalTarget ? 'true' : 'false'}
     >
       <path
         d={triangle}
@@ -33,6 +46,22 @@ export function Point({ index, state, selected }: PointProps): ReactElement {
         stroke={selected ? '#2266dd' : '#222'}
         strokeWidth={selected ? 3 : 1}
       />
+      {/*
+        Visible legal-target ring rendered as a small circle near the
+        triangle tip. Sprint 9 will tune position and styling; for
+        Sprint 3 this is just a clear, click-stable marker.
+      */}
+      {legalTarget ? (
+        <circle
+          cx={geom.centerX}
+          cy={(geom.baseY + geom.tipY) / 2}
+          r={CHECKER_RADIUS / 2}
+          fill="#3aa14a"
+          opacity={0.45}
+          pointerEvents="none"
+          data-testid={`legal-target-${index}`}
+        />
+      ) : null}
       <text
         x={geom.centerX}
         y={geom.pointsDown ? geom.baseY - 4 : geom.baseY + 14}

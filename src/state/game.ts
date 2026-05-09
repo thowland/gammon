@@ -1,18 +1,29 @@
 /**
- * Gammon turn state — minimal reducer for Sprint 2.
+ * Gammon turn state — reducer.
  *
- * Sprint 2 scope:
- *   - Holds the board, side-to-move, current dice, and a schema version.
+ * Sprint 2 scope (delivered):
+ *   - Board, side-to-move, current dice, schema version.
  *   - `RollDice` updates the dice via an injected RNG.
- *   - `MoveChecker` moves one checker between two positions, with NO
- *     legality check (any source with at least one of the moving side's
- *     checkers is acceptable; destination is unconditional).
+ *   - `MoveChecker` moves one checker between two positions.
+ *   - `SelectSource`, `ClearSelection`, `NewGame`.
+ *
+ * Sprint 3 additions:
+ *   - **Move legality is enforced** by `rules/moves.ts`. `MoveChecker`
+ *     rejects illegal placements as a no-op (returns the prior state
+ *     unchanged). The decision to surface "no-op" rather than an error
+ *     is documented in ADR-0004 — the UI uses the rules-engine helpers
+ *     directly to suppress illegal targets in the first place, so a
+ *     reducer-level error path would only fire on a faulty caller.
+ *   - **Bar-entry priority** is implicit in the rules engine: when a
+ *     checker is on the bar, only bar-entry moves are legal, so the
+ *     reducer cannot accept a non-entry move while the side has a bar
+ *     checker.
  *
  * Pure module — no DOM, no React, no localStorage. The RNG is injected
- * by the consumer (the React provider in Sprint 2; tests pass a seeded RNG).
+ * by the consumer (the React provider; tests pass a seeded RNG).
  *
- * Sprint 3+ will add: legal-move generation, dice-consumption tracking,
- * bar entry priority, hit detection, win checking. Keep this small.
+ * Sprint 4+ will add: dice-consumption tracking, hit detection, win
+ * checking, undo/done. Keep this focused.
  */
 
 import {
@@ -24,6 +35,7 @@ import {
   moveOneChecker,
   getPoint,
 } from '../rules/board';
+import { isLegalMove } from '../rules/moves';
 import { type Dice, rollDice } from '../dice/dice';
 import type { Rng } from '../dice/rng';
 
@@ -89,9 +101,18 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
     case 'MoveChecker': {
       const { from, to } = action;
       if (!isPosition(from) || !isPosition(to)) return state;
-      // Sprint 2: source must have at least one of the moving side's
-      // checkers. Destination is unrestricted.
+      // Sprint 3: source must hold our checker AND the (from, to) pair
+      // must be a legal move under the rules engine. If no dice are
+      // rolled yet, no move is legal.
       if (!sideHasCheckerAt(state, from)) return state;
+      const dice = remainingDieValues(state.dice);
+      if (!isLegalMove(state.board, state.sideToMove, dice, from, to)) {
+        // Illegal move: surface as a no-op (state unchanged but
+        // selection cleared so the UI returns to a neutral state).
+        // ADR-0004 records the reasoning.
+        if (state.selection === null) return state;
+        return { ...state, selection: null };
+      }
       const board = moveOneChecker(state.board, state.sideToMove, from, to);
       return { ...state, board, selection: null };
     }
@@ -121,8 +142,9 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
 /**
  * Does the side-to-move have at least one checker on `position`?
  *
- * Used as the only Sprint-2 legality gate: you can't pick up something
- * that isn't yours. Sprint 3 layers proper legal-move generation on top.
+ * Used as a precondition gate: you can't pick up something that isn't
+ * yours. Move legality (range, blocking, bar priority) is then checked
+ * by `rules/moves.ts`.
  */
 export function sideHasCheckerAt(state: GameState, position: Position): boolean {
   const side = state.sideToMove;
@@ -130,4 +152,25 @@ export function sideHasCheckerAt(state: GameState, position: Position): boolean 
   if (position === 'off') return state.board.off[side] > 0;
   const p = getPoint(state.board, position);
   return p.count > 0 && p.side === side;
+}
+
+/**
+ * The currently remaining die values, expanded for the doubles case.
+ *
+ * Sprint 3 uses both dice as still-available on every move (turn-level
+ * dice-consumption tracking arrives in Sprint 4). Until then this
+ * helper exists primarily so the rules-engine integration matches the
+ * shape `rules/moves.ts` expects (`number[]`), and so callers in the UI
+ * have a single canonical way to derive "what dice are left to play".
+ */
+export function remainingDieValues(dice: Dice | null): number[] {
+  if (dice === null) return [];
+  if (dice.d1 === dice.d2) {
+    // Doubles play four times — the rules engine de-duplicates
+    // distinct die values so passing four copies vs. one copy of the
+    // same value is equivalent for legality, but we expand to four to
+    // match the contract for Sprint 4 turn-play search.
+    return [dice.d1, dice.d1, dice.d1, dice.d1];
+  }
+  return [dice.d1, dice.d2];
 }

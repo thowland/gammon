@@ -1,5 +1,14 @@
-import { useCallback, useRef, useState, type PointerEvent, type ReactElement } from 'react';
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactElement,
+} from 'react';
 import { type PointIndex, type Position, isPointIndex, isPosition } from '../rules/board';
+import { legalDestinationsFrom } from '../rules/moves';
+import { remainingDieValues } from '../state/game';
 import { useGameDispatch, useGameState } from './GameProvider';
 import { Bar } from './Bar';
 import { Checker } from './Checker';
@@ -29,6 +38,8 @@ interface DragState {
   readonly startX: number;
   readonly startY: number;
   readonly active: boolean;
+  /** The position the pointer is currently over, or null if off-board. */
+  readonly hoverPosition: Position | null;
 }
 
 /**
@@ -147,6 +158,7 @@ export function Board(): ReactElement {
         startX: cursor.x,
         startY: cursor.y,
         active: false,
+        hoverPosition: pos,
       });
     },
     [cursorInSvg, dispatch, positionFromEvent, setDrag]
@@ -164,9 +176,16 @@ export function Board(): ReactElement {
       const dy = cursor.y - current.startY;
       const moved = Math.hypot(dx, dy);
       const active = current.active || moved > DRAG_THRESHOLD || Number.isNaN(moved);
-      setDrag({ ...current, cursorX: cursor.x, cursorY: cursor.y, active });
+      const hover = positionFromEvent(e);
+      setDrag({
+        ...current,
+        cursorX: cursor.x,
+        cursorY: cursor.y,
+        active,
+        hoverPosition: hover,
+      });
     },
-    [cursorInSvg, setDrag]
+    [cursorInSvg, positionFromEvent, setDrag]
   );
 
   const handlePointerUp = useCallback(
@@ -196,6 +215,28 @@ export function Board(): ReactElement {
   // Compute side currently held by drag-ghost, if any.
   const ghostSide = drag?.active && state.sideToMove ? state.sideToMove : null;
 
+  // Compute the set of legal destination positions for the current
+  // selection. Recomputed cheaply on each render — the rules engine is
+  // pure and small. Sprint 3 highlights only point destinations; bar
+  // and off targets are reachable from the rules engine but the UI
+  // needs no drag-ghost feedback for them yet.
+  const legalTargets = useMemo<Set<Position>>(() => {
+    if (state.selection === null) return new Set();
+    const remaining = remainingDieValues(state.dice);
+    const dests = legalDestinationsFrom(state.board, state.sideToMove, remaining, state.selection);
+    return new Set<Position>(dests.map((m) => m.to));
+  }, [state.board, state.dice, state.selection, state.sideToMove]);
+
+  // True iff the pointer is currently over a legal destination during
+  // an active drag. Surfaces as `data-drag-over-legal` on the SVG root
+  // so tests can assert visual-feedback wiring without snapshotting
+  // colours.
+  const dragOverLegal = !!(
+    drag?.active &&
+    drag.hoverPosition !== null &&
+    legalTargets.has(drag.hoverPosition)
+  );
+
   return (
     <svg
       ref={svgRef}
@@ -210,6 +251,7 @@ export function Board(): ReactElement {
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerCancel}
       data-testid="board-svg"
+      data-drag-over-legal={dragOverLegal ? 'true' : 'false'}
     >
       {/* Background */}
       <rect width={BOARD_WIDTH} height={BOARD_HEIGHT} fill="#deb887" />
@@ -220,7 +262,15 @@ export function Board(): ReactElement {
         const idx = (i + 1) as PointIndex;
         const point = state.board.points[idx];
         if (!point) return null;
-        return <Point key={idx} index={idx} state={point} selected={state.selection === idx} />;
+        return (
+          <Point
+            key={idx}
+            index={idx}
+            state={point}
+            selected={state.selection === idx}
+            legalTarget={legalTargets.has(idx)}
+          />
+        );
       })}
 
       <Bar bar={state.board.bar} selected={state.selection === 'bar'} />
@@ -237,7 +287,7 @@ export function Board(): ReactElement {
           but pointer-events-only — no fill so they don't visually obscure). */}
       {Array.from({ length: 24 }, (_, i) => {
         const idx = (i + 1) as PointIndex;
-        return <PointHitArea key={`hit-${idx}`} index={idx} />;
+        return <PointHitArea key={`hit-${idx}`} index={idx} legalTarget={legalTargets.has(idx)} />;
       })}
 
       {/* Visible CHECKER_RADIUS reference for layout asserts in tests */}
@@ -248,6 +298,7 @@ export function Board(): ReactElement {
 
 interface PointHitAreaProps {
   readonly index: PointIndex;
+  readonly legalTarget: boolean;
 }
 
 /**
@@ -255,8 +306,11 @@ interface PointHitAreaProps {
  * so dropping a checker anywhere over the column counts. The triangle
  * itself is what gets visually highlighted; this rect handles touch
  * forgiveness.
+ *
+ * Sprint 3 surfaces the legal-target state via `data-legal-target`
+ * for tests; the visual highlight lives on the underlying `Point`.
  */
-function PointHitArea({ index }: PointHitAreaProps): ReactElement {
+function PointHitArea({ index, legalTarget }: PointHitAreaProps): ReactElement {
   const isTop = index >= 13;
   const col =
     index >= 1 && index <= 6
@@ -275,6 +329,7 @@ function PointHitArea({ index }: PointHitAreaProps): ReactElement {
       fill="transparent"
       data-position={index}
       data-testid={`hit-${index}`}
+      data-legal-target={legalTarget ? 'true' : 'false'}
       pointerEvents="all"
     />
   );
