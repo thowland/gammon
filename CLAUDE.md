@@ -59,7 +59,7 @@ A sprint is **not done** until:
 2. All tests pass (unit, component, integration, e2e), not just those touched in the sprint.
 3. Every file lints cleanly under the project ESLint + Prettier configuration.
 4. Any guess made under uncertainty is logged in the decision log (see below).
-5. Code is committed to `main`.
+5. Code is committed to `master`.
 
 Obsolete tests may be removed, but coverage must still hit the bar — that often means writing replacement tests in the same sprint.
 
@@ -74,7 +74,7 @@ When you're stuck or making a non-obvious call, the rule is: pick the most reaso
 
 ## Commit and rollback policy
 
-- **Direct commits to `main`.** No feature branches in Phase 1. No CI yet.
+- **Direct commits to `master`.** No feature branches in Phase 1. No CI yet.
 - **At least one commit per sprint, more is fine.** Each commit should leave the working tree in a state where tests pass and lint is clean, even if the sprint is mid-flight.
 - **Many small granular sprints with cheap rollbacks** is the explicit strategy. If a sprint goes sideways, prefer reverting the sprint's commits over patching forward.
 

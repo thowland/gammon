@@ -8,7 +8,7 @@
 
 Phase 1 is broken into **11 small, cohesive sprints**. Sprint 1 builds infrastructure. Sprint 2 is a walking skeleton — the thinnest end-to-end slice through every layer (rules / game state / input / presentation). Sprints 3–10 thicken each layer in turn, each ending with a system that's measurably more capable than the one before. Sprint 11 is documentation.
 
-Work is committed directly to `main`. Each sprint may have multiple intermediate commits, but a sprint is not "done" until its definition-of-done bar is met and a final sprint-closing commit lands. Sprints are intended to be small enough that rolling one back is cheap.
+Work is committed directly to `master`. Each sprint may have multiple intermediate commits, but a sprint is not "done" until its definition-of-done bar is met and a final sprint-closing commit lands. Sprints are intended to be small enough that rolling one back is cheap.
 
 ## Definition of Done — applies to every sprint
 
@@ -18,7 +18,7 @@ A sprint is complete only when **all** of the following hold:
 2. **All tests pass** — unit, component, integration, and e2e — regardless of whether they were touched this sprint.
 3. **All files lint cleanly** under the project's ESLint + Prettier configuration.
 4. **Decision log updated** — any guess made under uncertainty is logged at `docs/decisions/log.md` (or a new ADR file) for later review.
-5. **Committed to `main`** with a clear sprint-closing message.
+5. **Committed to `master`** with a clear sprint-closing message.
 
 ## Decision log
 
