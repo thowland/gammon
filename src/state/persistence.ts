@@ -1,0 +1,88 @@
+/**
+ * Persist `GameState` to a `Storage`-like backend (browser localStorage in
+ * production; in-memory fakes in tests).
+ *
+ * Architectural notes (CLAUDE.md #1, #6):
+ *   - This module is the **only** file in `src/state/` that bridges to a
+ *     storage backend. To keep the rest of `state/` testably pure, the
+ *     storage backend is injected via a `Storage`-like interface; the
+ *     production wiring (in `src/ui/GameProvider.tsx`) passes
+ *     `globalThis.localStorage`. The module itself does not reference
+ *     `localStorage` directly — that keeps the ESLint
+ *     `no-restricted-globals` rule on `state/**` happy.
+ *   - Schema-versioned. On load, mismatched schema -> return null so the
+ *     caller starts a fresh game.
+ *
+ * Pure-from-the-DOM perspective: this module imports nothing from React
+ * or the DOM and reads no globals. It only talks to the storage handle
+ * the caller hands it.
+ */
+
+import { SCHEMA_VERSION, type GameState } from './game';
+
+/** Storage key used by the default persistence wrapper. */
+export const STORAGE_KEY = 'gammon:gameState';
+
+/**
+ * Subset of the `Storage` interface (`localStorage`/`sessionStorage`)
+ * we actually use. Defined locally so we don't pull DOM lib types into
+ * the pure module unnecessarily.
+ */
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+/** Save the current `GameState` to the supplied storage handle. */
+export function saveGame(state: GameState, storage: StorageLike, key: string = STORAGE_KEY): void {
+  // The state is a plain JSON-friendly tree; no Dates, Maps, or Sets to
+  // worry about.
+  storage.setItem(key, JSON.stringify(state));
+}
+
+/**
+ * Load a previously saved `GameState`.
+ *
+ * Returns `null` when:
+ *   - nothing is saved under the key,
+ *   - the saved blob is not valid JSON,
+ *   - the schema version doesn't match {@link SCHEMA_VERSION}.
+ */
+export function loadGame(storage: StorageLike, key: string = STORAGE_KEY): GameState | null {
+  const raw = storage.getItem(key);
+  if (raw === null) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!isPlainGameStateShape(parsed)) return null;
+  if (parsed.schemaVersion !== SCHEMA_VERSION) return null;
+  return parsed;
+}
+
+/** Delete any persisted state for the given key. */
+export function clearSavedGame(storage: StorageLike, key: string = STORAGE_KEY): void {
+  storage.removeItem(key);
+}
+
+/**
+ * Lightweight structural check.
+ *
+ * We don't validate every nested invariant — the schema version is the
+ * primary compatibility gate — but we do reject obviously-malformed
+ * blobs so JSON.parse outputs from a different app on the same origin
+ * don't crash the reducer.
+ */
+function isPlainGameStateShape(v: unknown): v is GameState {
+  if (typeof v !== 'object' || v === null) return false;
+  const o = v as Record<string, unknown>;
+  if (typeof o.schemaVersion !== 'number') return false;
+  if (typeof o.board !== 'object' || o.board === null) return false;
+  if (o.sideToMove !== 'white' && o.sideToMove !== 'black') return false;
+  if (!('dice' in o)) return false;
+  if (!('selection' in o)) return false;
+  return true;
+}

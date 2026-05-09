@@ -1,11 +1,16 @@
 import type { ReactElement } from 'react';
-import { Hello } from './ui/Hello';
+import { Board } from './ui/Board';
+import { Controls } from './ui/Controls';
+import { GameProvider } from './ui/GameProvider';
 
 export function App(): ReactElement {
   return (
-    <main>
-      <Hello name="Gammon" />
-      <p>A web-based, single-player backgammon game. Sprint 1 scaffold.</p>
-    </main>
+    <GameProvider>
+      <main className="app">
+        <h1>Gammon</h1>
+        <Controls />
+        <Board />
+      </main>
+    </GameProvider>
   );
 }
