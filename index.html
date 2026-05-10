@@ -9,6 +9,28 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <meta name="theme-color" content="#1f2c20" />
+
+    <!-- PWA / iOS Home Screen — ADR-0017.
+         The web app manifest (linked just below) handles Android and
+         desktop PWA installs. iOS Safari ignores most of the manifest
+         and reads its own `apple-mobile-web-app-*` meta tags + the
+         `apple-touch-icon` link. We provide both. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+
+    <!-- iOS Home Screen icon (180×180 is the canonical size; iOS
+         downscales for older devices). -->
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+
+    <!-- Render the PWA full-screen with no Safari chrome when launched
+         from the Home Screen. `black-translucent` lets the dark page
+         background flow under the status bar for an immersive look. -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Gammon" />
+
     <title>Gammon</title>
   </head>
   <body>

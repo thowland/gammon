@@ -1,0 +1,320 @@
+AWSTemplateFormatVersion: '2010-09-09'
+# ----------------------------------------------------------------------------
+# Gammon PWA static hosting stack
+# ----------------------------------------------------------------------------
+# Provisions:
+#   - Private S3 bucket for the built SPA assets (Vite output)
+#   - CloudFront distribution fronted by Origin Access Control (OAC)
+#   - ACM DNS-validated certificate for the site domain
+#   - Route53 A-alias pointing the domain at the CloudFront distribution
+#
+# IMPORTANT: This stack MUST be deployed in us-east-1 because CloudFront
+# requires its ACM certificate to live in us-east-1. To keep things simple
+# we put every resource (including the S3 bucket) in us-east-1 so the
+# entire stack is single-region.
+#
+# Deploy:
+#   aws cloudformation deploy \
+#     --template-file infra/gammon-pwa.yaml \
+#     --stack-name gammon-pwa \
+#     --capabilities CAPABILITY_NAMED_IAM \
+#     --region us-east-1
+#
+# After deploy, sync the Vite build output:
+#   aws s3 sync dist/ s3://<BucketName>/ --delete
+#   aws cloudfront create-invalidation --distribution-id <DistributionId> \
+#     --paths '/index.html' '/sw.js'
+# ----------------------------------------------------------------------------
+
+Description: >
+  Static hosting for the Gammon PWA: private S3 bucket, CloudFront with OAC,
+  ACM cert, and Route53 alias. Single-region (us-east-1) because CloudFront
+  requires its certificate to be issued in us-east-1.
+
+# ---------------------------------------------------------------------------
+# Parameters - grouped via Interface metadata for nicer console UX
+# ---------------------------------------------------------------------------
+Parameters:
+  DomainName:
+    Type: String
+    Default: gammon.beta-site.us
+    Description: Fully-qualified domain name the site will be served from.
+
+  HostedZoneName:
+    Type: String
+    Default: beta-site.us
+    Description: >
+      Existing Route53 hosted zone name (no trailing dot). Used both for ACM
+      DNS validation and to create the alias A record.
+
+  HostedZoneId:
+    Type: AWS::Route53::HostedZone::Id
+    Description: >
+      ID of the existing Route53 hosted zone for HostedZoneName. Pass at deploy
+      time via --parameter-overrides HostedZoneId=Z... The zone must already
+      exist; this stack does not create it.
+
+  BucketName:
+    Type: String
+    Default: ''
+    Description: >
+      Optional override for the S3 bucket name. Leave empty to auto-generate
+      gammon-pwa-<account-id>.
+
+Conditions:
+  UseDefaultBucketName: !Equals [!Ref BucketName, '']
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label:
+          default: Site domain
+        Parameters:
+          - DomainName
+          - HostedZoneName
+          - HostedZoneId
+      - Label:
+          default: Storage
+        Parameters:
+          - BucketName
+    ParameterLabels:
+      DomainName:
+        default: Public domain (FQDN)
+      HostedZoneName:
+        default: Route53 hosted zone name
+      HostedZoneId:
+        default: Route53 hosted zone ID
+      BucketName:
+        default: S3 bucket name (optional)
+
+Resources:
+  # -------------------------------------------------------------------------
+  # S3: private bucket holding the built SPA. CloudFront reaches it through
+  # Origin Access Control; no public access, no website hosting endpoint.
+  # -------------------------------------------------------------------------
+  SiteBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !If
+        - UseDefaultBucketName
+        - !Sub 'gammon-pwa-${AWS::AccountId}'
+        - !Ref BucketName
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+
+  # -------------------------------------------------------------------------
+  # ACM certificate. ValidationMethod: DNS with HostedZoneId pinned so ACM
+  # writes the validation CNAME directly into our hosted zone (no manual step).
+  # Stack must be in us-east-1 for CloudFront to consume this cert.
+  # -------------------------------------------------------------------------
+  SiteCertificate:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: !Ref DomainName
+      ValidationMethod: DNS
+      DomainValidationOptions:
+        - DomainName: !Ref DomainName
+          HostedZoneId: !Ref HostedZoneId
+
+  # -------------------------------------------------------------------------
+  # Origin Access Control - the modern replacement for legacy OAI. Signs
+  # requests from CloudFront to S3 with SigV4 so the bucket can stay private.
+  # -------------------------------------------------------------------------
+  SiteOAC:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub '${AWS::StackName}-oac'
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  # -------------------------------------------------------------------------
+  # Cache policies. Two of them so we can apply different TTLs by path:
+  #   - LongCachePolicy: hashed assets under /assets/* are immutable, cache
+  #     them for a year at the edge and in the browser.
+  #   - ShortCachePolicy: index.html and sw.js change on every deploy and
+  #     control what the rest of the app sees, so we keep them effectively
+  #     uncached (max-age 0, must-revalidate). This means a redeploy is
+  #     visible to users on next navigation without an invalidation.
+  # -------------------------------------------------------------------------
+  LongCachePolicy:
+    Type: AWS::CloudFront::CachePolicy
+    Properties:
+      CachePolicyConfig:
+        Name: !Sub '${AWS::StackName}-long-cache'
+        Comment: 1y cache for hashed Vite assets
+        DefaultTTL: 31536000
+        MinTTL: 31536000
+        MaxTTL: 31536000
+        ParametersInCacheKeyAndForwardedToOrigin:
+          EnableAcceptEncodingGzip: true
+          EnableAcceptEncodingBrotli: true
+          CookiesConfig:
+            CookieBehavior: none
+          HeadersConfig:
+            HeaderBehavior: none
+          QueryStringsConfig:
+            QueryStringBehavior: none
+
+  ShortCachePolicy:
+    Type: AWS::CloudFront::CachePolicy
+    Properties:
+      CachePolicyConfig:
+        Name: !Sub '${AWS::StackName}-no-cache'
+        Comment: No-cache for index.html and sw.js so deploys roll out promptly
+        DefaultTTL: 0
+        MinTTL: 0
+        MaxTTL: 1
+        ParametersInCacheKeyAndForwardedToOrigin:
+          EnableAcceptEncodingGzip: true
+          EnableAcceptEncodingBrotli: true
+          CookiesConfig:
+            CookieBehavior: none
+          HeadersConfig:
+            HeaderBehavior: none
+          QueryStringsConfig:
+            QueryStringBehavior: none
+
+  # -------------------------------------------------------------------------
+  # CloudFront distribution.
+  #   - Default behaviour: long cache (covers /assets/*-<hash>.{js,css}).
+  #   - Path-specific behaviours for /index.html and /sw.js use the short
+  #     cache so each redeploy is picked up without manual invalidations.
+  #   - 403/404 from S3 (any unknown path -> 404 because OAC, not website
+  #     hosting) are rewritten to /index.html with HTTP 200 so the SPA's
+  #     client-side router can handle the URL on hard refresh, and the
+  #     service worker's index.html precache works on any path.
+  # -------------------------------------------------------------------------
+  SiteDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Sub 'Gammon PWA - ${DomainName}'
+        Aliases:
+          - !Ref DomainName
+        DefaultRootObject: index.html
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        PriceClass: PriceClass_100
+        ViewerCertificate:
+          AcmCertificateArn: !Ref SiteCertificate
+          SslSupportMethod: sni-only
+          MinimumProtocolVersion: TLSv1.2_2021
+        Origins:
+          - Id: s3-site-origin
+            DomainName: !GetAtt SiteBucket.RegionalDomainName
+            S3OriginConfig:
+              OriginAccessIdentity: ''
+            OriginAccessControlId: !GetAtt SiteOAC.Id
+        DefaultCacheBehavior:
+          TargetOriginId: s3-site-origin
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD]
+          CachedMethods: [GET, HEAD]
+          Compress: true
+          CachePolicyId: !Ref LongCachePolicy
+        CacheBehaviors:
+          - PathPattern: /index.html
+            TargetOriginId: s3-site-origin
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+            CachePolicyId: !Ref ShortCachePolicy
+          - PathPattern: /sw.js
+            TargetOriginId: s3-site-origin
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+            CachePolicyId: !Ref ShortCachePolicy
+        CustomErrorResponses:
+          - ErrorCode: 403
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+            ErrorCachingMinTTL: 0
+          - ErrorCode: 404
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+            ErrorCachingMinTTL: 0
+
+  # -------------------------------------------------------------------------
+  # Bucket policy: allow only this CloudFront distribution to read objects.
+  # AWS-recommended condition: aws:SourceArn matches the distribution ARN.
+  # -------------------------------------------------------------------------
+  SiteBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref SiteBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowCloudFrontOACRead
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub '${SiteBucket.Arn}/*'
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${SiteDistribution}'
+
+  # -------------------------------------------------------------------------
+  # Route53: alias the FQDN at CloudFront in the caller-supplied existing
+  # hosted zone (HostedZoneId parameter). HostedZoneId Z2FDTNDATAQYW2 below
+  # is the well-known global CloudFront alias target -- not our zone.
+  # -------------------------------------------------------------------------
+  SiteAliasRecord:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref DomainName
+      Type: A
+      AliasTarget:
+        HostedZoneId: Z2FDTNDATAQYW2
+        DNSName: !GetAtt SiteDistribution.DomainName
+        EvaluateTargetHealth: false
+
+# ---------------------------------------------------------------------------
+# Outputs
+# ---------------------------------------------------------------------------
+Outputs:
+  BucketName:
+    Description: S3 bucket holding the built SPA assets
+    Value: !Ref SiteBucket
+    Export:
+      Name: !Sub '${AWS::StackName}-BucketName'
+
+  DistributionId:
+    Description: CloudFront distribution ID (use for cache invalidations)
+    Value: !Ref SiteDistribution
+    Export:
+      Name: !Sub '${AWS::StackName}-DistributionId'
+
+  DistributionDomain:
+    Description: CloudFront distribution domain name (xxxxx.cloudfront.net)
+    Value: !GetAtt SiteDistribution.DomainName
+    Export:
+      Name: !Sub '${AWS::StackName}-DistributionDomain'
+
+  SiteUrl:
+    Description: Public HTTPS URL of the site
+    Value: !Sub 'https://${DomainName}'
+    Export:
+      Name: !Sub '${AWS::StackName}-SiteUrl'

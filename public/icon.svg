@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Gammon">
+  <!-- Leather/felt background, mirrors the gammon page palette. -->
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="70%">
+      <stop offset="0%" stop-color="#26331f"/>
+      <stop offset="100%" stop-color="#0d1410"/>
+    </radialGradient>
+    <linearGradient id="point-light" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#d4af75"/>
+      <stop offset="100%" stop-color="#a07a3e"/>
+    </linearGradient>
+    <linearGradient id="point-dark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#5a3a18"/>
+      <stop offset="100%" stop-color="#1f1209"/>
+    </linearGradient>
+    <radialGradient id="checker-white" cx="35%" cy="30%" r="80%">
+      <stop offset="0%" stop-color="#fff7e6"/>
+      <stop offset="100%" stop-color="#bfa97a"/>
+    </radialGradient>
+    <radialGradient id="checker-black" cx="35%" cy="30%" r="80%">
+      <stop offset="0%" stop-color="#5a4626"/>
+      <stop offset="100%" stop-color="#0e0805"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Round-rect background so the maskable variant carries the colour. -->
+  <rect x="0" y="0" width="512" height="512" rx="96" ry="96" fill="url(#bg)"/>
+
+  <!-- Two opposing triangle "points" — instantly reads as backgammon. -->
+  <polygon points="160,96 256,256 96,256" fill="url(#point-light)" stroke="#3a2810" stroke-width="3"/>
+  <polygon points="416,256 352,416 256,256" fill="url(#point-dark)" stroke="#3a2810" stroke-width="3"/>
+
+  <!-- One white and one black checker stacked on top of the points. -->
+  <circle cx="176" cy="184" r="36" fill="url(#checker-white)" stroke="#3a2810" stroke-width="2"/>
+  <circle cx="176" cy="120" r="36" fill="url(#checker-white)" stroke="#3a2810" stroke-width="2"/>
+  <circle cx="336" cy="328" r="36" fill="url(#checker-black)" stroke="#3a2810" stroke-width="2"/>
+  <circle cx="336" cy="392" r="36" fill="url(#checker-black)" stroke="#3a2810" stroke-width="2"/>
+</svg>

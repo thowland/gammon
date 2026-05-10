@@ -105,5 +105,20 @@ export default tseslint.config(
       },
     },
   },
+  {
+    // Build / icon-generation scripts run on Node directly. They need
+    // the Node globals and may use CommonJS `require` (build-polyfills
+    // is preloaded via `node --require` so it must be CJS).
+    files: ['scripts/**/*.{js,mjs,cjs}'],
+    languageOptions: {
+      sourceType: 'module',
+      globals: {
+        ...globals.node,
+      },
+    },
+    rules: {
+      '@typescript-eslint/no-require-imports': 'off',
+    },
+  },
   prettier
 );
