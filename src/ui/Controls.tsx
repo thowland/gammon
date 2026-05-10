@@ -5,6 +5,13 @@ import { ALL_STRATEGY_IDS } from '../ai';
 import type { AIStrategyId } from '../ai/strategy';
 
 /**
+ * Match-length options for the Sprint 7 selector. Odd numbers only
+ * (no draws on a single-target match), capped at 11 — Sprint 8's full
+ * settings panel can extend if needed.
+ */
+const MATCH_LENGTH_OPTIONS: readonly number[] = [1, 3, 5, 7, 9, 11];
+
+/**
  * Sprint 6 controls.
  *
  * Adds Done / Undo / Reset Turn buttons on top of the existing Roll +
@@ -36,6 +43,10 @@ export function Controls(): ReactElement {
   const doneDisabled = state.dice === null || canExtendTurn(state) || !isHumanTurn || gameOver;
   const undoDisabled = state.turnSnapshots.length < 2 || !isHumanTurn || gameOver;
   const resetDisabled = state.turnSnapshots.length < 2 || !isHumanTurn || gameOver;
+  // Sprint 7 / ADR-0008: match-length selector is only valid before
+  // any game in the match has finished (score 0-0). Mid-match changes
+  // would invalidate the running score against the target.
+  const matchTargetDisabled = state.match.score.white !== 0 || state.match.score.black !== 0;
 
   return (
     <div className="controls" data-testid="controls">
@@ -99,6 +110,26 @@ export function Controls(): ReactElement {
           {ALL_STRATEGY_IDS.map((id) => (
             <option key={id} value={id}>
               {capitalise(id)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="match-length">
+        Match to:{' '}
+        <select
+          data-testid="match-length-select"
+          value={state.match.target}
+          disabled={matchTargetDisabled}
+          onChange={(e) =>
+            dispatch({
+              type: 'SetMatchTarget',
+              target: Number(e.target.value),
+            })
+          }
+        >
+          {MATCH_LENGTH_OPTIONS.map((n) => (
+            <option key={n} value={n}>
+              {n}
             </option>
           ))}
         </select>

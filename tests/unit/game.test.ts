@@ -351,3 +351,219 @@ describe('state/game: Sprint 5 — bear-off and game-over flow', () => {
     expect(s1.board.off.black).toBe(0);
   });
 });
+
+describe('state/game: Sprint 7 — match score accumulation', () => {
+  function nearWinBoard(blackOff = 1): Board {
+    let b = initialBoardEmpty();
+    b = withChecker(b, 'white', 1);
+    for (let i = 0; i < 14; i++) b = withChecker(b, 'white', 'off');
+    for (let i = 0; i < blackOff; i++) b = withChecker(b, 'black', 'off');
+    const remaining = 15 - blackOff;
+    for (let i = 0; i < remaining; i++) b = withChecker(b, 'black', 24);
+    return b;
+  }
+
+  it('initialGameState includes a default match (target 7, 0-0)', () => {
+    const s = initialGameState();
+    expect(s.match.target).toBe(7);
+    expect(s.match.score).toEqual({ white: 0, black: 0 });
+    expect(s.match.cubeValue).toBe(1);
+  });
+
+  it('a finished single game updates match.score for the winner', () => {
+    const board = nearWinBoard(1);
+    const s0 = withRolledDice(1, 6, { board });
+    const rng = seededRng(0);
+    const s1 = reduce(s0, { type: 'MoveChecker', from: 1, to: 'off' }, rng);
+    expect(s1.gameResult!.type).toBe('normal');
+    expect(s1.match.score.white).toBe(1);
+    expect(s1.match.score.black).toBe(0);
+  });
+
+  it('a gammon awards 2 points to match.score', () => {
+    let board = initialBoardEmpty();
+    board = withChecker(board, 'white', 1);
+    for (let i = 0; i < 14; i++) board = withChecker(board, 'white', 'off');
+    for (let i = 0; i < 15; i++) board = withChecker(board, 'black', 24);
+    const s0 = withRolledDice(1, 6, { board });
+    const rng = seededRng(0);
+    const s1 = reduce(s0, { type: 'MoveChecker', from: 1, to: 'off' }, rng);
+    expect(s1.gameResult!.type).toBe('gammon');
+    expect(s1.match.score.white).toBe(2);
+  });
+
+  it('a backgammon awards 3 points to match.score', () => {
+    let board = initialBoardEmpty();
+    board = withChecker(board, 'white', 1);
+    for (let i = 0; i < 14; i++) board = withChecker(board, 'white', 'off');
+    board = withChecker(board, 'black', 4);
+    for (let i = 0; i < 14; i++) board = withChecker(board, 'black', 24);
+    const s0 = withRolledDice(1, 6, { board });
+    const rng = seededRng(0);
+    const s1 = reduce(s0, { type: 'MoveChecker', from: 1, to: 'off' }, rng);
+    expect(s1.gameResult!.type).toBe('backgammon');
+    expect(s1.match.score.white).toBe(3);
+  });
+
+  it('a non-finishing move does NOT update match.score', () => {
+    const s0 = withRolledDice(1, 4);
+    const rng = seededRng(0);
+    const s1 = reduce(s0, { type: 'MoveChecker', from: 24, to: 23 }, rng);
+    expect(s1.gameResult).toBeNull();
+    expect(s1.match.score).toEqual({ white: 0, black: 0 });
+  });
+});
+
+describe('state/game: Sprint 7 — NewGame within and after a match', () => {
+  function nearWinBoard(blackOff = 1): Board {
+    let b = initialBoardEmpty();
+    b = withChecker(b, 'white', 1);
+    for (let i = 0; i < 14; i++) b = withChecker(b, 'white', 'off');
+    for (let i = 0; i < blackOff; i++) b = withChecker(b, 'black', 'off');
+    const remaining = 15 - blackOff;
+    for (let i = 0; i < remaining; i++) b = withChecker(b, 'black', 24);
+    return b;
+  }
+
+  it('NewGame between games preserves match.score', () => {
+    const board = nearWinBoard(1);
+    const s0 = withRolledDice(1, 6, { board });
+    const rng = seededRng(0);
+    // Finish a game — white wins 1.
+    const s1 = reduce(s0, { type: 'MoveChecker', from: 1, to: 'off' }, rng);
+    expect(s1.match.score.white).toBe(1);
+    // Match target is 7 (default), so the match continues.
+    // NewGame: board resets, but match.score is preserved.
+    const s2 = reduce(s1, { type: 'NewGame' }, rng);
+    expect(s2.gameResult).toBeNull();
+    expect(s2.match.score).toEqual({ white: 1, black: 0 });
+    expect(s2.match.target).toBe(7);
+    // Board is back to starting position.
+    expect(getPoint(s2.board, 24)).toEqual({ count: 2, side: 'white' });
+    expect(s2.board.off.white).toBe(0);
+  });
+
+  it('NewGame after match-over resets the match score to 0-0', () => {
+    // Use a 1-point match so a single normal win ends it.
+    const board = nearWinBoard(1);
+    const baseState = {
+      ...initialGameState(),
+      match: newMatchTarget(1),
+    };
+    const s0 = withRolledDice(1, 6, { ...baseState, board });
+    const rng = seededRng(0);
+    const s1 = reduce(s0, { type: 'MoveChecker', from: 1, to: 'off' }, rng);
+    expect(s1.gameResult).not.toBeNull();
+    expect(s1.match.score.white).toBe(1);
+    // Match is over (target=1).
+    // NewGame should reset both the board AND the match score.
+    const s2 = reduce(s1, { type: 'NewGame' }, rng);
+    expect(s2.match.score).toEqual({ white: 0, black: 0 });
+    expect(s2.match.target).toBe(1);
+    expect(s2.gameResult).toBeNull();
+    expect(getPoint(s2.board, 24)).toEqual({ count: 2, side: 'white' });
+  });
+
+  it('NewGame preserves humanSide and aiDifficulty (sanity)', () => {
+    const board = nearWinBoard(1);
+    const s0 = withRolledDice(1, 6, {
+      board,
+      humanSide: 'black',
+      aiDifficulty: 'expert',
+    });
+    const rng = seededRng(0);
+    const s1 = reduce(s0, { type: 'MoveChecker', from: 1, to: 'off' }, rng);
+    const s2 = reduce(s1, { type: 'NewGame' }, rng);
+    expect(s2.humanSide).toBe('black');
+    expect(s2.aiDifficulty).toBe('expert');
+  });
+});
+
+describe('state/game: Sprint 7 — NewMatch always resets', () => {
+  it('resets match.score to 0-0 mid-match', () => {
+    const s0 = {
+      ...initialGameState(),
+      match: { target: 7, score: { white: 3, black: 5 }, cubeValue: 1 as const },
+    };
+    const rng = seededRng(0);
+    const s1 = reduce(s0, { type: 'NewMatch' }, rng);
+    expect(s1.match.score).toEqual({ white: 0, black: 0 });
+    expect(s1.match.target).toBe(7);
+  });
+
+  it('resets the board too', () => {
+    let board = initialBoardEmpty();
+    for (let i = 0; i < 15; i++) board = withChecker(board, 'white', 'off');
+    const s0 = {
+      ...initialGameState(),
+      board,
+      match: { target: 7, score: { white: 3, black: 5 }, cubeValue: 1 as const },
+    };
+    const rng = seededRng(0);
+    const s1 = reduce(s0, { type: 'NewMatch' }, rng);
+    expect(getPoint(s1.board, 24)).toEqual({ count: 2, side: 'white' });
+    expect(s1.board.off.white).toBe(0);
+  });
+});
+
+describe('state/game: Sprint 7 — SetMatchTarget timing', () => {
+  it('accepts a change before any game has finished', () => {
+    const s0 = initialGameState();
+    expect(s0.match.target).toBe(7);
+    const rng = seededRng(0);
+    const s1 = reduce(s0, { type: 'SetMatchTarget', target: 3 }, rng);
+    expect(s1.match.target).toBe(3);
+  });
+
+  it('rejects a change once the match score is non-zero (white scored)', () => {
+    const s0 = {
+      ...initialGameState(),
+      match: { target: 7, score: { white: 1, black: 0 }, cubeValue: 1 as const },
+    };
+    const rng = seededRng(0);
+    const s1 = reduce(s0, { type: 'SetMatchTarget', target: 11 }, rng);
+    expect(s1).toBe(s0);
+    expect(s1.match.target).toBe(7);
+  });
+
+  it('rejects a change once the match score is non-zero (black scored)', () => {
+    const s0 = {
+      ...initialGameState(),
+      match: { target: 7, score: { white: 0, black: 2 }, cubeValue: 1 as const },
+    };
+    const rng = seededRng(0);
+    const s1 = reduce(s0, { type: 'SetMatchTarget', target: 11 }, rng);
+    expect(s1).toBe(s0);
+  });
+
+  it('rejects a non-finite or sub-1 target', () => {
+    const s0 = initialGameState();
+    const rng = seededRng(0);
+    expect(reduce(s0, { type: 'SetMatchTarget', target: 0 }, rng)).toBe(s0);
+    expect(reduce(s0, { type: 'SetMatchTarget', target: -3 }, rng)).toBe(s0);
+    expect(reduce(s0, { type: 'SetMatchTarget', target: Number.NaN }, rng)).toBe(s0);
+  });
+
+  it('is a no-op when the target is already the requested value', () => {
+    const s0 = initialGameState();
+    const rng = seededRng(0);
+    const s1 = reduce(s0, { type: 'SetMatchTarget', target: 7 }, rng);
+    expect(s1).toBe(s0);
+  });
+
+  it('floors a non-integer target', () => {
+    const s0 = initialGameState();
+    const rng = seededRng(0);
+    const s1 = reduce(s0, { type: 'SetMatchTarget', target: 5.7 }, rng);
+    expect(s1.match.target).toBe(5);
+  });
+});
+
+// Helper for the "match-over reset" test above.
+function newMatchTarget(target: number): {
+  target: number;
+  score: { white: 0; black: 0 };
+  cubeValue: 1;
+} {
+  return { target, score: { white: 0, black: 0 }, cubeValue: 1 };
+}

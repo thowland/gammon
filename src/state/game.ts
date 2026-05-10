@@ -21,7 +21,7 @@
  *   - **Game-over detection** via `rules/win#checkGameOver`. Schema
  *     bump v2 -> v3 to add `gameResult`.
  *
- * Sprint 6 additions (this file):
+ * Sprint 6 additions:
  *   - **Per-turn dice tracking.** A new `diceRemaining: DieValue[]`
  *     field. `RollDice` populates it (4 entries on doubles, 2
  *     otherwise); each successful `MoveChecker` consumes the matching
@@ -47,6 +47,23 @@
  *   - **Schema bump v3 -> v4.** ADR-0007 documents the bump and the
  *     decision to persist in-flight history.
  *
+ * Sprint 7 additions (this file):
+ *   - **Match play.** A new `match: MatchState` field carrying the
+ *     target score, running score, and cube placeholder. After every
+ *     game-finishing `MoveChecker`, the reducer folds the resulting
+ *     `GameResult` into `match`.
+ *   - **Smarter `NewGame`.** When the match is still in progress,
+ *     `NewGame` resets only the *board* (and turn state) and starts
+ *     the next game in the same match — preserving `match.score`.
+ *     When the match is over, `NewGame` resets the full match.
+ *   - **`NewMatch`.** Always resets the full match, regardless of
+ *     `match.score` / `gameResult`.
+ *   - **`SetMatchTarget`.** Sets `match.target` for a fresh match.
+ *     Rejected when the match is already in progress (any non-zero
+ *     score). ADR-0008 captures the timing rule and the `NewGame`
+ *     vs `NewMatch` design choice.
+ *   - **Schema bump v4 -> v5.** v4 saves are discarded on load.
+ *
  * Pure module — no DOM, no React, no localStorage. The RNG is injected
  * by the consumer (the React provider; tests pass a seeded RNG).
  */
@@ -62,6 +79,7 @@ import {
 import { isLegalMove, legalMoves } from '../rules/moves';
 import { applySingleMove, isDanced, legalTurnPlays } from '../rules/turnPlay';
 import { type GameResult, checkGameOver } from '../rules/win';
+import { type MatchState, applyGameResult, isMatchOver, newMatch } from '../rules/match';
 import { type Dice, type DieValue, rollDice } from '../dice/dice';
 import type { Rng } from '../dice/rng';
 import type { AIStrategyId } from '../ai/strategy';
@@ -79,8 +97,12 @@ import type { AIStrategyId } from '../ai/strategy';
  *   - v3 (Sprint 5): adds `gameResult`.
  *   - v4 (Sprint 6): adds `humanSide`, `aiDifficulty`, `diceRemaining`,
  *     `turnSnapshots`. v3 saves are discarded by `loadGame`.
+ *   - v5 (Sprint 7): adds `match: MatchState`. v4 saves are discarded.
  */
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
+
+/** Default match length (PRD §3.1: "first to 7" is the canonical value). */
+export const DEFAULT_MATCH_TARGET = 7;
 
 /**
  * Snapshot taken before each in-turn move so Undo / Reset Turn can
@@ -122,9 +144,14 @@ export interface GameState {
   readonly humanSide: Side;
   /** Difficulty level for the AI opponent. */
   readonly aiDifficulty: AIStrategyId;
+  /**
+   * Match-level state — target score, running score, cube placeholder.
+   * Sprint 7 introduces this; ADR-0008 documents the design.
+   */
+  readonly match: MatchState;
 }
 
-/** Default starting state for a fresh game. */
+/** Default starting state for a fresh game (and a fresh match). */
 export function initialGameState(): GameState {
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -138,6 +165,7 @@ export function initialGameState(): GameState {
     turnSnapshots: [],
     humanSide: 'white',
     aiDifficulty: 'intermediate',
+    match: newMatch(DEFAULT_MATCH_TARGET),
   };
 }
 
@@ -152,7 +180,9 @@ export type GameAction =
   | { type: 'ResetTurn' }
   | { type: 'SetHumanSide'; side: Side }
   | { type: 'SetAIDifficulty'; difficulty: AIStrategyId }
-  | { type: 'NewGame' };
+  | { type: 'SetMatchTarget'; target: number }
+  | { type: 'NewGame' }
+  | { type: 'NewMatch' };
 
 /**
  * Reduce one action. Pure — the RNG is the only side-channel and is
@@ -282,12 +312,48 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
       return { ...state, aiDifficulty: action.difficulty };
     }
 
+    case 'SetMatchTarget': {
+      // Sprint 7 / ADR-0008: only valid when no game in the current
+      // match has finished yet (score is 0-0 on both sides). Mid-match
+      // changes are silently rejected so the running score doesn't
+      // become inconsistent with the new target.
+      if (state.match.score.white !== 0 || state.match.score.black !== 0) return state;
+      // Defensive: target must be a finite integer >= 1. The pure
+      // `newMatch` helper clamps invalid input; we mirror that here so
+      // both paths agree.
+      if (!Number.isFinite(action.target) || action.target < 1) return state;
+      const next = Math.floor(action.target);
+      if (next === state.match.target) return state;
+      return {
+        ...state,
+        match: { ...state.match, target: next },
+      };
+    }
+
     case 'NewGame': {
-      // Preserve user settings (humanSide, aiDifficulty) across new games.
+      // Sprint 7 / ADR-0008: smart `NewGame`.
+      //   - Match in progress -> reset board + turn state, preserve
+      //     `match.score` and `match.target`.
+      //   - Match over -> start a fresh match (same as `NewMatch`).
+      // Settings (humanSide, aiDifficulty) survive in both branches.
+      const matchOver = isMatchOver(state.match);
+      const nextMatch = matchOver ? newMatch(state.match.target) : state.match;
       return {
         ...initialGameState(),
         humanSide: state.humanSide,
         aiDifficulty: state.aiDifficulty,
+        match: nextMatch,
+      };
+    }
+
+    case 'NewMatch': {
+      // Always reset both the board and the match score. The match
+      // target carries over (it was set before the match started).
+      return {
+        ...initialGameState(),
+        humanSide: state.humanSide,
+        aiDifficulty: state.aiDifficulty,
+        match: newMatch(state.match.target),
       };
     }
   }
@@ -321,6 +387,11 @@ function reduceMove(state: GameState, from: Position, to: Position): GameState {
   const nextSnapshot: TurnSnapshot = { board, diceRemaining: nextDice };
   const nextSnapshots = [...state.turnSnapshots, nextSnapshot];
   const gameResult = checkGameOver(board);
+  // Sprint 7: fold the finished game into the match score. Done in
+  // the same reducer step (rather than as a follow-up action) so the
+  // single state transition that ends a game is atomic — there is no
+  // window in which `gameResult !== null` but `match.score` is stale.
+  const nextMatch = gameResult ? applyGameResult(state.match, gameResult) : state.match;
   return {
     ...state,
     board,
@@ -329,6 +400,7 @@ function reduceMove(state: GameState, from: Position, to: Position): GameState {
     lastTurnDanced: null,
     gameResult,
     turnSnapshots: nextSnapshots,
+    match: nextMatch,
   };
 }
 

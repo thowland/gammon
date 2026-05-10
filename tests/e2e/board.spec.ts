@@ -22,7 +22,7 @@ import { test, expect, type Page } from '@playwright/test';
  */
 
 const STORAGE_KEY = 'gammon:gameState';
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 
 interface PointShape {
   count: number;
@@ -56,6 +56,10 @@ interface SeedOpts {
   readonly points?: PointShape[];
   readonly bar?: { white: number; black: number };
   readonly off?: { white: number; black: number };
+  /** Sprint 7: match target (default 7). */
+  readonly matchTarget?: number;
+  /** Sprint 7: starting match score (default 0-0). */
+  readonly matchScore?: { white: number; black: number };
 }
 
 async function seedState(page: Page, opts: SeedOpts = {}): Promise<void> {
@@ -82,6 +86,11 @@ async function seedState(page: Page, opts: SeedOpts = {}): Promise<void> {
     turnSnapshots: hasDice ? [{ board, diceRemaining }] : [],
     humanSide: 'white',
     aiDifficulty: 'beginner',
+    match: {
+      target: opts.matchTarget ?? 7,
+      score: opts.matchScore ?? { white: 0, black: 0 },
+      cubeValue: 1,
+    },
   };
   const blob = JSON.stringify(state);
   // Wait for GameProvider's mount-side `saveGame` effect to have

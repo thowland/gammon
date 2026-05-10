@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { GameProvider } from '../../src/ui/GameProvider';
 import { Controls } from '../../src/ui/Controls';
 import { seededRng } from '../../src/dice/rng';
@@ -53,5 +53,53 @@ describe('Controls: dance notice', () => {
     const notice = screen.getByTestId('danced-notice');
     expect(notice.getAttribute('data-danced-side')).toBe('black');
     expect(notice.textContent).toMatch(/Black danced/);
+  });
+});
+
+describe('Controls: Sprint 7 — match-length selector', () => {
+  it('renders a select with the default target selected', () => {
+    render(
+      <GameProvider
+        rng={seededRng(1)}
+        storage={new MemoryStorage()}
+        initialState={initialGameState()}
+      >
+        <Controls />
+      </GameProvider>
+    );
+    const select = screen.getByTestId('match-length-select') as HTMLSelectElement;
+    expect(select).toBeInTheDocument();
+    expect(select.value).toBe('7');
+    // Disabled is false because the match is fresh.
+    expect(select.disabled).toBe(false);
+  });
+
+  it('changing the value dispatches SetMatchTarget; the select reflects the new value', () => {
+    render(
+      <GameProvider
+        rng={seededRng(1)}
+        storage={new MemoryStorage()}
+        initialState={initialGameState()}
+      >
+        <Controls />
+      </GameProvider>
+    );
+    const select = screen.getByTestId('match-length-select') as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: '3' } });
+    expect(select.value).toBe('3');
+  });
+
+  it('is disabled when the match score is non-zero', () => {
+    const initial = {
+      ...initialGameState(),
+      match: { target: 7, score: { white: 1, black: 0 }, cubeValue: 1 as const },
+    };
+    render(
+      <GameProvider rng={seededRng(1)} storage={new MemoryStorage()} initialState={initial}>
+        <Controls />
+      </GameProvider>
+    );
+    const select = screen.getByTestId('match-length-select') as HTMLSelectElement;
+    expect(select.disabled).toBe(true);
   });
 });

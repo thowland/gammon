@@ -102,5 +102,15 @@ function isPlainGameStateShape(v: unknown): v is GameState {
   }
   if (!Array.isArray(o.diceRemaining)) return false;
   if (!Array.isArray(o.turnSnapshots)) return false;
+  // Sprint 7 (schema v5) adds `match: MatchState`. Older v4 saves are
+  // already filtered by the schema-version check, but keep the shape
+  // gate honest.
+  if (typeof o.match !== 'object' || o.match === null) return false;
+  const m = o.match as Record<string, unknown>;
+  if (typeof m.target !== 'number' || !Number.isFinite(m.target) || m.target < 1) return false;
+  if (m.cubeValue !== 1) return false;
+  if (typeof m.score !== 'object' || m.score === null) return false;
+  const sc = m.score as Record<string, unknown>;
+  if (typeof sc.white !== 'number' || typeof sc.black !== 'number') return false;
   return true;
 }
