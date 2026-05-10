@@ -13,24 +13,27 @@
 #   4. Issue a CloudFront invalidation for the no-cache surface
 #      (`/index.html`, `/sw.js`, `/manifest.webmanifest`, `/registerSW.js`).
 #
-# Required env vars:
-#   (none — bucket and distribution come from stack outputs)
+# Configuration: pulls AWS_PROFILE / STACK_NAME from `deploy.env` if
+# present. Env vars override.
 #
-# Optional env vars:
+# Optional vars (in deploy.env or as env vars):
 #   STACK_NAME    — default: gammon-pwa
 #   AWS_PROFILE   — passed through to the AWS CLI
 #   SKIP_BUILD    — if set to 1, skip `npm run build` (use existing dist/)
 #
 # Usage:
-#   ./scripts/deploy.sh
-#   AWS_PROFILE=personal npm run deploy
+#   npm run deploy
+#   SKIP_BUILD=1 npm run deploy        # reuse existing dist/
 
 set -euo pipefail
 
+cd "$(dirname "$0")/.."
+
+# shellcheck source=./load-deploy-env.sh
+source "$(dirname "$0")/load-deploy-env.sh"
+
 STACK_NAME="${STACK_NAME:-gammon-pwa}"
 REGION="us-east-1"
-
-cd "$(dirname "$0")/.."
 
 if [[ "${SKIP_BUILD:-0}" != "1" ]]; then
   echo "Building..."

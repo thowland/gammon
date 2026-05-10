@@ -56,20 +56,21 @@ Hosting stack: private S3 bucket → CloudFront (with HTTPS via ACM) →
 Route53 alias at `gammon.beta-site.us`. All in `us-east-1`. The
 template lives at `infra/gammon-pwa.yaml`.
 
+> **For the full deploy walkthrough — IAM permissions, AWS CLI setup,
+> first-time provisioning, troubleshooting, cost estimate, teardown —
+> see [`AWS-DEPLOY.md`](./AWS-DEPLOY.md).** What follows is a quick
+> reference.
+
 ### One-time setup (provisioning the AWS resources)
 
-You need to know the Route53 hosted zone ID for `beta-site.us`. Find it
-with:
+Copy the deploy config template and fill in your AWS profile + Route 53
+hosted zone id (find the id with
+`aws route53 list-hosted-zones --query "HostedZones[?Name=='beta-site.us.'].Id" --output text`):
 
 ```bash
-aws route53 list-hosted-zones-by-name --dns-name beta-site.us \
-  --query 'HostedZones[0].Id' --output text | sed 's|/hostedzone/||'
-```
-
-Then deploy the stack:
-
-```bash
-HOSTED_ZONE_ID=Z1234567890ABC npm run infra:deploy
+cp deploy.env.example deploy.env
+# edit deploy.env
+npm run infra:deploy
 ```
 
 This:
