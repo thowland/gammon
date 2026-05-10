@@ -4,6 +4,7 @@ Running index of architectural decisions. Newest entries at the top.
 
 | Date       | ID                                                       | Title                                                                                            | Status   |
 | ---------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | -------- |
+| 2026-05-10 | [ADR-0012](./0012-accessibility-and-fairness.md)         | Sprint 10 — keyboard nav, focus trap, colourblind verification, dice fairness sample size        | Accepted |
 | 2026-05-09 | [ADR-0011](./0011-visual-polish-theme-and-animations.md) | Sprint 9 visual polish — theme module shape, no animation library, system fonts, layout strategy | Accepted |
 | 2026-05-09 | [ADR-0010](./0010-e2e-seed-via-init-script.md)           | e2e seedState — write the seed via `addInitScript` to close the saveEffect race window           | Accepted |
 | 2026-05-09 | [ADR-0009](./0009-supporting-ui.md)                      | Supporting UI: notation, settings, stats, Show Moves, Resign, schema v5→v6                       | Accepted |

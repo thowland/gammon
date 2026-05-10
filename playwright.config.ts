@@ -17,8 +17,12 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
     },
     {
+      // PRD §3.8: landscape-primary layout. The iPad project runs the
+      // landscape variant so the board renders at full design width
+      // and touch targets meet the ≥ 44 px PRD §3.9 minimum (Sprint 10
+      // / ADR-0012).
       name: 'ipad-safari',
-      use: { ...devices['iPad (gen 7)'] },
+      use: { ...devices['iPad (gen 7) landscape'] },
     },
   ],
   webServer: {
