@@ -6,17 +6,39 @@ import type { AIStrategyId } from '../ai/strategy';
 
 /**
  * Match-length options for the Sprint 7 selector. Odd numbers only
- * (no draws on a single-target match), capped at 11 — Sprint 8's full
- * settings panel can extend if needed.
+ * (no draws on a single-target match), capped at 11. Sprint 8's full
+ * settings panel mirrors the same option set.
  */
 const MATCH_LENGTH_OPTIONS: readonly number[] = [1, 3, 5, 7, 9, 11];
 
+export interface ControlsProps {
+  /**
+   * Sprint 8: Show Moves toggle state. The parent owns this so the
+   * Board can also be told to render the overlay.
+   */
+  readonly showMoves?: boolean;
+  /** Toggle Show Moves on/off. */
+  readonly onToggleShowMoves?: () => void;
+  /** Open the settings panel. */
+  readonly onOpenSettings?: () => void;
+  /** Open the rules-help panel. */
+  readonly onOpenHelp?: () => void;
+  /** Open the resign confirmation dialog. */
+  readonly onResign?: () => void;
+}
+
 /**
- * Sprint 6 controls.
+ * Controls bar.
  *
- * Adds Done / Undo / Reset Turn buttons on top of the existing Roll +
- * New Game pair. Also exposes the difficulty selector so a human can
- * pick the AI's strength.
+ * Sprint 6 introduced Done / Undo / Reset Turn / difficulty selector.
+ * Sprint 7 added a match-length selector. Sprint 8 adds:
+ *
+ *   - **Show Moves** — toggles the overlay drawn over the board (state
+ *     owned by the parent so the Board component can also be told).
+ *   - **Settings** — opens the settings modal.
+ *   - **Help (?)** — opens the rules-help modal.
+ *   - **Resign** — opens the Resign confirmation dialog (the actual
+ *     Resign action dispatches once the user confirms).
  *
  * Disabled-state rules:
  *   - **Roll**: enabled iff `dice === null` AND it's the human's turn
@@ -28,12 +50,24 @@ const MATCH_LENGTH_OPTIONS: readonly number[] = [1, 3, 5, 7, 9, 11];
  *     (`turnSnapshots.length >= 2`).
  *   - **Reset Turn**: enabled iff at least one in-turn move has been
  *     made (same predicate as Undo for now).
+ *   - **Resign**: enabled iff the game is not over.
+ *   - **Show Moves**: enabled iff dice are rolled AND it's the
+ *     human's turn AND the game is not over (no point showing an
+ *     overlay otherwise).
  *
- * Sprint 8 will polish the visual layout. Sprint 6 keeps everything in
- * a single horizontal flexbox so the e2e suite can hit the buttons via
- * data-testid.
+ * The AI difficulty and match-length selectors remain in the Controls
+ * bar even though Sprint 8 adds equivalents to the settings panel —
+ * keeping a quick-access copy for the most-changed setting follows
+ * the brief's "your call, document" guidance and matches typical
+ * desktop apps.
  */
-export function Controls(): ReactElement {
+export function Controls({
+  showMoves = false,
+  onToggleShowMoves,
+  onOpenSettings,
+  onOpenHelp,
+  onResign,
+}: ControlsProps = {}): ReactElement {
   const state = useGameState();
   const dispatch = useGameDispatch();
   const isHumanTurn = state.sideToMove === state.humanSide;
@@ -43,6 +77,8 @@ export function Controls(): ReactElement {
   const doneDisabled = state.dice === null || canExtendTurn(state) || !isHumanTurn || gameOver;
   const undoDisabled = state.turnSnapshots.length < 2 || !isHumanTurn || gameOver;
   const resetDisabled = state.turnSnapshots.length < 2 || !isHumanTurn || gameOver;
+  const showMovesDisabled = state.dice === null || !isHumanTurn || gameOver;
+  const resignDisabled = gameOver;
   // Sprint 7 / ADR-0008: match-length selector is only valid before
   // any game in the match has finished (score 0-0). Mid-match changes
   // would invalidate the running score against the target.
@@ -88,6 +124,39 @@ export function Controls(): ReactElement {
         data-testid="new-game-button"
       >
         New Game
+      </button>
+      <button
+        type="button"
+        onClick={onToggleShowMoves}
+        data-testid="show-moves-button"
+        aria-pressed={showMoves}
+        disabled={showMovesDisabled}
+      >
+        {showMoves ? 'Hide Moves' : 'Show Moves'}
+      </button>
+      <button
+        type="button"
+        onClick={onResign}
+        data-testid="resign-button"
+        disabled={resignDisabled}
+      >
+        Resign
+      </button>
+      <button
+        type="button"
+        onClick={onOpenSettings}
+        data-testid="settings-button"
+        aria-label="Open settings"
+      >
+        Settings
+      </button>
+      <button
+        type="button"
+        onClick={onOpenHelp}
+        data-testid="help-button"
+        aria-label="Open rules help"
+      >
+        ?
       </button>
       <span className="side-to-move" data-testid="side-to-move">
         Turn: {state.sideToMove}

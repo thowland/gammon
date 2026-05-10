@@ -14,6 +14,7 @@ import { Checker } from './Checker';
 import { DiceTray } from './DiceTray';
 import { OffTray } from './OffTray';
 import { Point } from './Point';
+import { ShowMovesOverlay } from './ShowMovesOverlay';
 import {
   BAR_WIDTH,
   BOARD_HEIGHT,
@@ -39,6 +40,16 @@ interface DragState {
   readonly active: boolean;
   /** The position the pointer is currently over, or null if off-board. */
   readonly hoverPosition: Position | null;
+}
+
+export interface BoardProps {
+  /**
+   * Sprint 8: when true, the Show Moves overlay is rendered above
+   * the board. Toggled by the parent (typically a state flag in
+   * `App.tsx`) so the parent can also flip it off automatically
+   * when a move commits.
+   */
+  readonly showMoves?: boolean;
 }
 
 /**
@@ -67,7 +78,7 @@ interface DragState {
  * **Pointer events only.** No `dragstart`/`dragover`/`drop` — those are
  * broken on iOS Safari per CLAUDE.md invariant 4.
  */
-export function Board(): ReactElement {
+export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
   const state = useGameState();
   const dispatch = useGameDispatch();
   const svgRef = useRef<SVGSVGElement>(null);
@@ -282,7 +293,11 @@ export function Board(): ReactElement {
 
       <Bar bar={state.board.bar} selected={state.selection === 'bar'} />
 
-      <DiceTray dice={state.dice} />
+      <DiceTray dice={state.dice} previousDice={state.previousDice} />
+
+      {/* Show Moves overlay — Sprint 8. Rendered between dice and
+          drag ghost so an active drag still appears on top. */}
+      {showMoves ? <ShowMovesOverlay /> : null}
 
       {/* Drag ghost — drawn last so it floats above everything else. */}
       {drag?.active && ghostSide ? (

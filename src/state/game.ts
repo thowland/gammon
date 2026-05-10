@@ -47,7 +47,7 @@
  *   - **Schema bump v3 -> v4.** ADR-0007 documents the bump and the
  *     decision to persist in-flight history.
  *
- * Sprint 7 additions (this file):
+ * Sprint 7 additions:
  *   - **Match play.** A new `match: MatchState` field carrying the
  *     target score, running score, and cube placeholder. After every
  *     game-finishing `MoveChecker`, the reducer folds the resulting
@@ -64,6 +64,30 @@
  *     vs `NewMatch` design choice.
  *   - **Schema bump v4 -> v5.** v4 saves are discarded on load.
  *
+ * Sprint 8 additions (this file):
+ *   - **Settings persistence.** A new `settings: Settings` field with
+ *     `pipCountVisible`, `moveLogVisible`, `soundEnabled`, `theme`.
+ *     Toggleable via the `SetSetting` action. Settings survive
+ *     `NewGame` and `NewMatch`.
+ *   - **Local stats.** A new `stats: Stats` field with per-difficulty
+ *     totals. Updated automatically when a game finishes. Reset via
+ *     the `ResetStats` action; surfaces in the settings panel.
+ *   - **Move log.** A new `moveLog: string[]` field — a list of
+ *     standard-notation strings, one per committed turn. Built from
+ *     `turnMoves` + `turnHits` at `EndTurn`/`Resign` time using
+ *     `rules/notation.ts`. Reset on `NewGame`/`NewMatch`.
+ *   - **Previous dice.** A new `previousDice: Dice | null` field —
+ *     the most recent dice rolled (preserved across `EndTurn` so the
+ *     UI can briefly display the opponent's last roll).
+ *   - **Per-turn move tracking.** New `turnMoves: SingleMove[]` and
+ *     `turnHits: boolean[]` — parallel arrays tracking the moves
+ *     played so far this turn, for notation. Cleared on `EndTurn` /
+ *     `ResetTurn`; popped on `UndoMove`.
+ *   - **Resign.** A new `Resign` action: ends the current game as a
+ *     normal-win for the opposing side (1 point). Folds into the
+ *     match score and stats. Logged as `(resign)` in the move log.
+ *   - **Schema bump v5 -> v6.** v5 saves are discarded on load.
+ *
  * Pure module — no DOM, no React, no localStorage. The RNG is injected
  * by the consumer (the React provider; tests pass a seeded RNG).
  */
@@ -76,13 +100,16 @@ import {
   isPosition,
   getPoint,
 } from '../rules/board';
-import { isLegalMove, legalMoves } from '../rules/moves';
+import { type SingleMove, isLegalMove, legalMoves } from '../rules/moves';
 import { applySingleMove, isDanced, legalTurnPlays } from '../rules/turnPlay';
+import { notateTurn } from '../rules/notation';
 import { type GameResult, checkGameOver } from '../rules/win';
 import { type MatchState, applyGameResult, isMatchOver, newMatch } from '../rules/match';
 import { type Dice, type DieValue, rollDice } from '../dice/dice';
 import type { Rng } from '../dice/rng';
 import type { AIStrategyId } from '../ai/strategy';
+import { type Settings, defaultSettings } from './settings';
+import { type Stats, applyGameResultToStats, emptyStats } from './stats';
 
 /**
  * Persistence schema version.
@@ -98,8 +125,10 @@ import type { AIStrategyId } from '../ai/strategy';
  *   - v4 (Sprint 6): adds `humanSide`, `aiDifficulty`, `diceRemaining`,
  *     `turnSnapshots`. v3 saves are discarded by `loadGame`.
  *   - v5 (Sprint 7): adds `match: MatchState`. v4 saves are discarded.
+ *   - v6 (Sprint 8): adds `settings`, `stats`, `moveLog`, `previousDice`,
+ *     `turnMoves`, `turnHits`. v5 saves are discarded.
  */
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 /** Default match length (PRD §3.1: "first to 7" is the canonical value). */
 export const DEFAULT_MATCH_TARGET = 7;
@@ -149,6 +178,41 @@ export interface GameState {
    * Sprint 7 introduces this; ADR-0008 documents the design.
    */
   readonly match: MatchState;
+  /**
+   * User settings — Sprint 8. Persisted alongside the rest of the
+   * state so a single localStorage blob round-trips both gameplay and
+   * preferences.
+   */
+  readonly settings: Settings;
+  /**
+   * Per-difficulty stats — Sprint 8. Updated automatically when a
+   * game finishes. Survives `NewGame` / `NewMatch`; reset via
+   * `ResetStats`.
+   */
+  readonly stats: Stats;
+  /**
+   * Standard-notation strings for every committed turn this game.
+   * Sprint 8 — populated by `EndTurn` / `Resign`. Cleared on
+   * `NewGame` / `NewMatch`.
+   */
+  readonly moveLog: ReadonlyArray<string>;
+  /**
+   * The most recent dice rolled, preserved across `EndTurn` so the
+   * UI can briefly display the opponent's last roll. Sprint 8.
+   */
+  readonly previousDice: Dice | null;
+  /**
+   * Moves played so far this turn, in turn-order. Sprint 8 — used
+   * to build the notation string at `EndTurn` time. Parallel to
+   * `turnHits`. Cleared on `EndTurn` / `ResetTurn`; popped on
+   * `UndoMove`.
+   */
+  readonly turnMoves: ReadonlyArray<SingleMove>;
+  /**
+   * Hit booleans parallel to `turnMoves`. `true` iff the
+   * corresponding move sent an opposing checker to the bar.
+   */
+  readonly turnHits: ReadonlyArray<boolean>;
 }
 
 /** Default starting state for a fresh game (and a fresh match). */
@@ -166,6 +230,12 @@ export function initialGameState(): GameState {
     humanSide: 'white',
     aiDifficulty: 'intermediate',
     match: newMatch(DEFAULT_MATCH_TARGET),
+    settings: defaultSettings(),
+    stats: emptyStats(),
+    moveLog: [],
+    previousDice: null,
+    turnMoves: [],
+    turnHits: [],
   };
 }
 
@@ -182,7 +252,10 @@ export type GameAction =
   | { type: 'SetAIDifficulty'; difficulty: AIStrategyId }
   | { type: 'SetMatchTarget'; target: number }
   | { type: 'NewGame' }
-  | { type: 'NewMatch' };
+  | { type: 'NewMatch' }
+  | { type: 'SetSetting'; key: keyof Settings; value: Settings[keyof Settings] }
+  | { type: 'ResetStats' }
+  | { type: 'Resign' };
 
 /**
  * Reduce one action. Pure — the RNG is the only side-channel and is
@@ -196,6 +269,10 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
       if (state.dice !== null) return state;
       const dice = rollDice(rng);
       if (isDanced(state.board, state.sideToMove, dice)) {
+        // A dance: log the rolled dice as the previous roll (so the
+        // UI can show the opponent's roll) and append `(no play)` to
+        // the move log.
+        const noPlayLog = [...state.moveLog, notateTurn([], state.sideToMove, [])];
         return {
           ...state,
           dice: null,
@@ -204,6 +281,10 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
           turnSnapshots: [],
           sideToMove: state.sideToMove === 'white' ? 'black' : 'white',
           lastTurnDanced: state.sideToMove,
+          previousDice: dice,
+          turnMoves: [],
+          turnHits: [],
+          moveLog: noPlayLog,
         };
       }
       const diceRemaining = expandDiceToArray(dice);
@@ -218,6 +299,8 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
         selection: null,
         lastTurnDanced: null,
         turnSnapshots: [startSnapshot],
+        turnMoves: [],
+        turnHits: [],
       };
     }
 
@@ -250,6 +333,10 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
       if (state.dice === null) return state;
       // Only allow ending the turn when no further legal play exists.
       if (canExtendTurn(state)) return state;
+      // Sprint 8: append the just-played turn to the move log and
+      // promote `dice` to `previousDice` so the UI can show the
+      // opponent's last roll briefly.
+      const entry = notateTurn(state.turnMoves, state.sideToMove, state.turnHits);
       return {
         ...state,
         dice: null,
@@ -258,6 +345,10 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
         turnSnapshots: [],
         sideToMove: state.sideToMove === 'white' ? 'black' : 'white',
         lastTurnDanced: null,
+        previousDice: state.dice,
+        turnMoves: [],
+        turnHits: [],
+        moveLog: [...state.moveLog, entry],
       };
     }
 
@@ -274,6 +365,8 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
         diceRemaining: last.diceRemaining,
         selection: null,
         turnSnapshots: snapshots,
+        turnMoves: state.turnMoves.slice(0, -1),
+        turnHits: state.turnHits.slice(0, -1),
         // Undo cannot restore a finished game (we guarded above), but
         // explicitly reset gameResult to null in case a hit re-opened
         // a previously won position. Defensive.
@@ -291,6 +384,8 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
         diceRemaining: start.diceRemaining,
         selection: null,
         turnSnapshots: [start],
+        turnMoves: [],
+        turnHits: [],
         gameResult: null,
       };
     }
@@ -335,7 +430,8 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
       //   - Match in progress -> reset board + turn state, preserve
       //     `match.score` and `match.target`.
       //   - Match over -> start a fresh match (same as `NewMatch`).
-      // Settings (humanSide, aiDifficulty) survive in both branches.
+      // Settings (humanSide, aiDifficulty), persistent settings, and
+      // stats survive in both branches. The move log resets per game.
       const matchOver = isMatchOver(state.match);
       const nextMatch = matchOver ? newMatch(state.match.target) : state.match;
       return {
@@ -343,17 +439,85 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
         humanSide: state.humanSide,
         aiDifficulty: state.aiDifficulty,
         match: nextMatch,
+        settings: state.settings,
+        stats: state.stats,
       };
     }
 
     case 'NewMatch': {
       // Always reset both the board and the match score. The match
       // target carries over (it was set before the match started).
+      // Persistent settings and stats survive.
       return {
         ...initialGameState(),
         humanSide: state.humanSide,
         aiDifficulty: state.aiDifficulty,
         match: newMatch(state.match.target),
+        settings: state.settings,
+        stats: state.stats,
+      };
+    }
+
+    case 'SetSetting': {
+      // Defensive: only apply when the value matches the field's
+      // expected primitive type. Theme is a literal string union;
+      // the others are booleans.
+      const { key, value } = action;
+      if (key === 'theme') {
+        if (value !== 'traditional') return state;
+        return { ...state, settings: { ...state.settings, theme: value } };
+      }
+      if (typeof value !== 'boolean') return state;
+      return {
+        ...state,
+        settings: { ...state.settings, [key]: value } as Settings,
+      };
+    }
+
+    case 'ResetStats': {
+      return { ...state, stats: emptyStats() };
+    }
+
+    case 'Resign': {
+      // Sprint 8: a Resign treats the current side-to-move's opponent
+      // as having won a normal game (1 point). Folds into the match
+      // and stats. A resign while it's the AI's turn is treated the
+      // same way (the human resigns regardless of whose dice are on
+      // the table).
+      if (state.gameResult !== null) return state;
+      const winner: Side = state.humanSide === 'white' ? 'black' : 'white';
+      const loser: Side = state.humanSide;
+      const result: GameResult = {
+        winner,
+        loser,
+        type: 'normal',
+        points: 1,
+      };
+      const nextMatch = applyGameResult(state.match, result);
+      const nextStats = applyGameResultToStats(
+        state.stats,
+        result,
+        state.humanSide,
+        state.aiDifficulty
+      );
+      // Logged as `(resign)` in the move log. We don't try to flush
+      // a partial-turn notation entry first — the resign supersedes
+      // the in-flight turn, so the resign line is what the player
+      // sees.
+      return {
+        ...state,
+        gameResult: result,
+        // Clear in-flight turn state so the UI doesn't render stale
+        // dice / selection after the game is locked.
+        dice: null,
+        diceRemaining: [],
+        selection: null,
+        turnSnapshots: [],
+        turnMoves: [],
+        turnHits: [],
+        match: nextMatch,
+        stats: nextStats,
+        moveLog: [...state.moveLog, '(resign)'],
       };
     }
   }
@@ -375,7 +539,8 @@ function reduceMove(state: GameState, from: Position, to: Position): GameState {
   }
   const die = dieForLegalMove(state, from, to);
   if (die === null) return state;
-  const { board } = applySingleMove(state.board, { from, to, die }, state.sideToMove);
+  const move: SingleMove = { from, to, die };
+  const { board, hit } = applySingleMove(state.board, move, state.sideToMove);
   // Consume one matching die.
   const consumedIdx = state.diceRemaining.indexOf(die);
   const nextDice =
@@ -392,6 +557,26 @@ function reduceMove(state: GameState, from: Position, to: Position): GameState {
   // single state transition that ends a game is atomic — there is no
   // window in which `gameResult !== null` but `match.score` is stale.
   const nextMatch = gameResult ? applyGameResult(state.match, gameResult) : state.match;
+  // Sprint 8: track moves/hits for notation; flush the move-log
+  // entry on the same atomic step that ends a game (so the final
+  // turn appears in the log even though `EndTurn` is never
+  // dispatched after a game-finishing move).
+  const nextTurnMoves = [...state.turnMoves, move];
+  const nextTurnHits = [...state.turnHits, hit];
+  let nextMoveLog: ReadonlyArray<string> = state.moveLog;
+  let nextStats = state.stats;
+  let nextPreviousDice = state.previousDice;
+  if (gameResult) {
+    const entry = notateTurn(nextTurnMoves, state.sideToMove, nextTurnHits);
+    nextMoveLog = [...state.moveLog, entry];
+    nextStats = applyGameResultToStats(
+      state.stats,
+      gameResult,
+      state.humanSide,
+      state.aiDifficulty
+    );
+    if (state.dice !== null) nextPreviousDice = state.dice;
+  }
   return {
     ...state,
     board,
@@ -401,6 +586,11 @@ function reduceMove(state: GameState, from: Position, to: Position): GameState {
     gameResult,
     turnSnapshots: nextSnapshots,
     match: nextMatch,
+    turnMoves: gameResult ? [] : nextTurnMoves,
+    turnHits: gameResult ? [] : nextTurnHits,
+    moveLog: nextMoveLog,
+    stats: nextStats,
+    previousDice: nextPreviousDice,
   };
 }
 

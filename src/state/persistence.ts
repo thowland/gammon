@@ -19,6 +19,8 @@
  */
 
 import { SCHEMA_VERSION, type GameState } from './game';
+import { isSettings } from './settings';
+import { isStats } from './stats';
 
 /** Storage key used by the default persistence wrapper. */
 export const STORAGE_KEY = 'gammon:gameState';
@@ -112,5 +114,15 @@ function isPlainGameStateShape(v: unknown): v is GameState {
   if (typeof m.score !== 'object' || m.score === null) return false;
   const sc = m.score as Record<string, unknown>;
   if (typeof sc.white !== 'number' || typeof sc.black !== 'number') return false;
+  // Sprint 8 (schema v6) adds `settings`, `stats`, `moveLog`,
+  // `previousDice`, `turnMoves`, `turnHits`. v5 saves are filtered
+  // by the schema-version check; the shape gate keeps the runtime
+  // honest.
+  if (!isSettings(o.settings)) return false;
+  if (!isStats(o.stats)) return false;
+  if (!Array.isArray(o.moveLog)) return false;
+  if (!Array.isArray(o.turnMoves)) return false;
+  if (!Array.isArray(o.turnHits)) return false;
+  if (!('previousDice' in o)) return false;
   return true;
 }

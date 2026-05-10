@@ -1,0 +1,208 @@
+import { useEffect, useRef, type ReactElement } from 'react';
+import { ALL_STRATEGY_IDS } from '../ai';
+import type { AIStrategyId } from '../ai/strategy';
+import { useGameDispatch, useGameState } from './GameProvider';
+
+/** Match-length options matching the Sprint 7 selector. */
+const MATCH_LENGTH_OPTIONS: readonly number[] = [1, 3, 5, 7, 9, 11];
+
+export interface SettingsPanelProps {
+  /** True iff the panel is open (rendered as a modal). */
+  readonly open: boolean;
+  /** Closes the panel. */
+  readonly onClose: () => void;
+}
+
+/**
+ * Settings panel — Sprint 8 (PRD §3.6).
+ *
+ * Modal overlay containing:
+ *   - AI difficulty (also lives in `Controls.tsx` for quick access).
+ *   - Match length (only enabled before any game has finished —
+ *     mirrors the rule from ADR-0008 / Sprint 7).
+ *   - Pip count visibility.
+ *   - Move log visibility.
+ *   - Sound enabled (Phase 2 will wire actual audio).
+ *   - Theme — Phase 1 ships only "Traditional"; rendered read-only.
+ *   - Stats: per-difficulty totals + a Reset Stats button.
+ *
+ * Persistence: settings are part of `GameState`, so the existing
+ * `saveGame` effect on every state change covers this with no extra
+ * wiring.
+ *
+ * Closing on Escape / outside-click is implemented inline rather
+ * than via a portal/library — Phase 1 keeps the surface small.
+ */
+export function SettingsPanel({ open, onClose }: SettingsPanelProps): ReactElement | null {
+  const state = useGameState();
+  const dispatch = useGameDispatch();
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const matchTargetDisabled = state.match.score.white !== 0 || state.match.score.black !== 0;
+
+  return (
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events,jsx-a11y/no-static-element-interactions -- backdrop dismissal is supplementary; keyboard users dismiss via Escape (handled in useEffect above) or the Close button.
+    <div
+      className="settings-panel-backdrop"
+      data-testid="settings-panel-backdrop"
+      onClick={(e) => {
+        // Close when clicking the backdrop but not the dialog itself.
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={dialogRef}
+        className="settings-panel"
+        role="dialog"
+        aria-label="Settings"
+        aria-modal="true"
+        data-testid="settings-panel"
+      >
+        <div className="settings-header">
+          <h2>Settings</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            data-testid="settings-close-button"
+            aria-label="Close settings"
+          >
+            Close
+          </button>
+        </div>
+
+        <section className="settings-section">
+          <h3>Game</h3>
+          <label className="settings-row">
+            <span>AI difficulty</span>
+            <select
+              data-testid="settings-ai-difficulty"
+              value={state.aiDifficulty}
+              onChange={(e) =>
+                dispatch({
+                  type: 'SetAIDifficulty',
+                  difficulty: e.target.value as AIStrategyId,
+                })
+              }
+            >
+              {ALL_STRATEGY_IDS.map((id) => (
+                <option key={id} value={id}>
+                  {capitalise(id)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="settings-row">
+            <span>Match length</span>
+            <select
+              data-testid="settings-match-length"
+              value={state.match.target}
+              disabled={matchTargetDisabled}
+              onChange={(e) => dispatch({ type: 'SetMatchTarget', target: Number(e.target.value) })}
+            >
+              {MATCH_LENGTH_OPTIONS.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
+        </section>
+
+        <section className="settings-section">
+          <h3>Display</h3>
+          <label className="settings-row">
+            <span>Show pip count</span>
+            <input
+              type="checkbox"
+              data-testid="settings-pip-count"
+              checked={state.settings.pipCountVisible}
+              onChange={(e) =>
+                dispatch({
+                  type: 'SetSetting',
+                  key: 'pipCountVisible',
+                  value: e.target.checked,
+                })
+              }
+            />
+          </label>
+          <label className="settings-row">
+            <span>Show move log</span>
+            <input
+              type="checkbox"
+              data-testid="settings-move-log"
+              checked={state.settings.moveLogVisible}
+              onChange={(e) =>
+                dispatch({
+                  type: 'SetSetting',
+                  key: 'moveLogVisible',
+                  value: e.target.checked,
+                })
+              }
+            />
+          </label>
+          <label className="settings-row">
+            <span>Sound enabled</span>
+            <input
+              type="checkbox"
+              data-testid="settings-sound"
+              checked={state.settings.soundEnabled}
+              onChange={(e) =>
+                dispatch({
+                  type: 'SetSetting',
+                  key: 'soundEnabled',
+                  value: e.target.checked,
+                })
+              }
+            />
+          </label>
+          <p className="settings-note" data-testid="settings-sound-note">
+            (Sound effects arrive in Phase 2.)
+          </p>
+          <div className="settings-row">
+            <span>Theme</span>
+            <span data-testid="settings-theme" className="settings-readonly">
+              Traditional
+            </span>
+          </div>
+        </section>
+
+        <section className="settings-section">
+          <h3>Stats</h3>
+          <ul className="settings-stats-list" data-testid="settings-stats-list">
+            {ALL_STRATEGY_IDS.map((id) => {
+              const s = state.stats[id];
+              return (
+                <li key={id} data-testid={`settings-stats-${id}`}>
+                  <strong>{capitalise(id)}:</strong> {s.gamesPlayed} games, {s.gamesWon} wins,{' '}
+                  {s.pointsForHuman}:{s.pointsForAI} points
+                </li>
+              );
+            })}
+          </ul>
+          <button
+            type="button"
+            data-testid="settings-reset-stats"
+            onClick={() => dispatch({ type: 'ResetStats' })}
+          >
+            Reset Stats
+          </button>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function capitalise(s: string): string {
+  return s.length === 0 ? s : s[0]!.toUpperCase() + s.slice(1);
+}

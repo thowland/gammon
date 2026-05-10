@@ -4,19 +4,37 @@ import { BAR_WIDTH, BOARD_HEIGHT, OFF_TRAY_WIDTH, POINT_WIDTH } from './layout';
 
 export interface DiceTrayProps {
   readonly dice: Dice | null;
+  /**
+   * Sprint 8: the dice rolled by the previous side. Rendered as a
+   * faded "previous roll" pair next to the current dice, so the
+   * human can see what the AI rolled even after the AI's turn ends.
+   * Visible only while the current side has not yet rolled this
+   * turn (`dice === null`).
+   */
+  readonly previousDice?: Dice | null;
 }
 
 /**
  * Dice display, drawn next to the bar so it sits in the centre of the
  * board. Renders a placeholder pair of empty squares before the first
  * roll.
+ *
+ * Sprint 8 adds a faded "previous roll" sibling — the dice the prior
+ * side just rolled — visible only while the active side has not yet
+ * rolled. Once the active side rolls, the previous-dice display
+ * disappears so the prominent dice are unambiguously the current
+ * roll.
  */
-export function DiceTray({ dice }: DiceTrayProps): ReactElement {
+export function DiceTray({ dice, previousDice = null }: DiceTrayProps): ReactElement {
   // Anchor near the centre of the playing field, just inside the bar.
   const cx = OFF_TRAY_WIDTH + 6 * POINT_WIDTH + BAR_WIDTH / 2;
   const cy = BOARD_HEIGHT / 2;
   const size = 36;
   const gap = 14;
+  const showPrevious = dice === null && previousDice !== null;
+  // Previous dice render below the main pair, smaller and faded.
+  const prevSize = 24;
+  const prevY = cy + size / 2 + 12;
   return (
     <g data-testid="dice-tray">
       <Die
@@ -27,6 +45,24 @@ export function DiceTray({ dice }: DiceTrayProps): ReactElement {
         testId="die-1"
       />
       <Die x={cx + gap / 2} y={cy - size / 2} size={size} value={dice?.d2 ?? null} testId="die-2" />
+      {showPrevious && previousDice ? (
+        <g className="previous-dice" data-testid="previous-dice" opacity={0.5} pointerEvents="none">
+          <Die
+            x={cx - prevSize - gap / 2}
+            y={prevY}
+            size={prevSize}
+            value={previousDice.d1}
+            testId="previous-die-1"
+          />
+          <Die
+            x={cx + gap / 2}
+            y={prevY}
+            size={prevSize}
+            value={previousDice.d2}
+            testId="previous-die-2"
+          />
+        </g>
+      ) : null}
     </g>
   );
 }

@@ -14,7 +14,7 @@ import { test, expect, type Page } from '@playwright/test';
  */
 
 const STORAGE_KEY = 'gammon:gameState';
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 
 interface PointShape {
   count: number;
@@ -72,6 +72,21 @@ async function seedState(page: Page, opts: SeedOpts = {}): Promise<void> {
     humanSide: opts.humanSide ?? 'white',
     aiDifficulty: opts.aiDifficulty ?? 'beginner',
     match: { target: 7, score: { white: 0, black: 0 }, cubeValue: 1 },
+    settings: {
+      pipCountVisible: true,
+      moveLogVisible: true,
+      soundEnabled: false,
+      theme: 'traditional',
+    },
+    stats: {
+      beginner: { gamesPlayed: 0, gamesWon: 0, pointsForHuman: 0, pointsForAI: 0 },
+      intermediate: { gamesPlayed: 0, gamesWon: 0, pointsForHuman: 0, pointsForAI: 0 },
+      expert: { gamesPlayed: 0, gamesWon: 0, pointsForHuman: 0, pointsForAI: 0 },
+    },
+    moveLog: [],
+    previousDice: null,
+    turnMoves: [],
+    turnHits: [],
   };
   const blob = JSON.stringify(state);
   await page.waitForFunction(
