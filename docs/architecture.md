@@ -104,7 +104,7 @@ A complete turn from "user clicks Roll" to "AI's turn begins" passes through eve
    - Removes the consumed die from `diceRemaining`, appends a new `TurnSnapshot`, appends to `turnMoves`/`turnHits`.
    - Calls `checkGameOver` (`src/rules/win.ts` ~line 67). On win: folds the result into `match` via `applyGameResult` (`src/rules/match.ts` ~line 94) and into `stats` via `applyGameResultToStats`, flushes the move-log entry via `notateTurn` (`src/rules/notation.ts`).
 
-7. **Animation.** The `<Checker>` component (`src/ui/Checker.tsx`) wraps the new SVG group in a CSS transition that interpolates the previous and current `transform`. `animationDurations.checkerSlideMs` (`src/themes/traditional.ts` line 195) is 150 ms. `prefers-reduced-motion` short-circuits to 0 ms via a `@media` query in `styles.css`.
+7. **Animation.** The `<Checker>` component (`src/ui/Checker.tsx`) wraps the new SVG group in a CSS transition that interpolates the previous and current `transform`. `animationDurations.checkerSlideMs` (`src/themes/traditional.ts`) is **350 ms** (was 150 ms in Sprint 9 — see ADR-0013 for the bump rationale). `prefers-reduced-motion` short-circuits to 0 ms via a `@media` query in `styles.css`.
 
 8. **User clicks Done** when no more legal moves remain. `Controls.tsx` gates the button on `canExtendTurn(state)` (`game.ts` ~line 602). Dispatches `{ type: 'EndTurn' }`. Reducer flushes the notation entry, swaps `sideToMove`, clears dice / snapshots / turn-moves / selection.
 
@@ -276,14 +276,18 @@ CSS-only. No animation library.
 
 ```ts
 export const animationDurations = {
-  checkerSlideMs: 150,
+  checkerSlideMs: 350, // ADR-0013 bumped from 150 → 350 (trackable AI moves)
   hitToBarMs: 250,
   diceTumbleMs: 400,
   turnHandoffMs: 500,
+  aiPreviewFlashMs: 150, // ADR-0013 source flash
+  aiPreviewHoldMs: 200, // ADR-0013 destination hold
 };
 ```
 
-The values are mirrored as CSS custom properties (`--gammon-anim-*`) in `src/styles.css`. The board's `<Checker>` and `<DiceTray>` components apply CSS transitions on `transform` / `opacity` driven by these custom properties. Hit-to-bar uses a slightly longer duration so the animation reads visually.
+The values are mirrored as CSS custom properties (`--gammon-anim-*`) in `src/styles.css`. The board's `<Checker>` and `<DiceTray>` components apply CSS transitions on `transform` / `opacity` driven by these custom properties. Hit-to-bar uses a shorter duration than the slide on purpose (ADR-0013 §2): the hit travel co-occurs with the hitting checker's slide and overshooting it would delay the visual settle.
+
+**AI move-preview cue (ADR-0013).** When the AI is about to play a move, `GameProvider.tsx` runs a per-move FLASH/SLIDE/HOLD cycle (default 150 / 350 / 200 ms = 700 ms total). A coloured-stroke ring on the source point flashes before the slide; a gentler ring on the destination holds after. The cue lives in `AIPreviewContext` (a separate React context) — **not** in the persisted reducer — because it's ephemeral viewer feedback with no game-logic meaning. `Point.tsx` reads the context and renders the overlay when its index matches. The cue colour is cyan-blue (`--gammon-ai-preview-color: #4cc4ff`), distinct from the warm-gold selection accent and the sage-green legal-target accent.
 
 `prefers-reduced-motion` is respected via a `@media` block in `styles.css` that drops the durations to 0 ms. ADR-0011 documents the choice not to depend on Framer Motion or Greensock — the entire animation system is ~50 lines of CSS plus four constants.
 

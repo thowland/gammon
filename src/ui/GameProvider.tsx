@@ -6,6 +6,7 @@ import {
   useMemo,
   useReducer,
   useRef,
+  useState,
   type ReactElement,
   type ReactNode,
 } from 'react';
@@ -14,6 +15,7 @@ import { cryptoRng, type Rng } from '../dice/rng';
 import { type StorageLike, loadGame, saveGame } from '../state/persistence';
 import { legalTurnPlays } from '../rules/turnPlay';
 import { strategyById } from '../ai';
+import { AIPreviewContext, type AIPreview } from './AIPreviewContext';
 
 /**
  * Context value: state + dispatch.
@@ -39,10 +41,46 @@ interface GameProviderProps {
   /** Initial state override (tests / e2e fixtures). */
   readonly initialState?: GameState;
   /**
-   * Per-AI-move delay in milliseconds. Defaults to 250 ms in the
-   * browser; tests pass `0` to flush moves synchronously.
+   * Total per-AI-move cycle time in milliseconds (FLASH + SLIDE + HOLD).
+   * Defaults to 700 ms in the browser; tests pass `0` to flush moves
+   * synchronously. The internal split is FLASH 150 / SLIDE 350 / HOLD
+   * 200 (tunable via {@link AI_PREVIEW_FLASH_MS},
+   * {@link AI_PREVIEW_HOLD_MS}, with the slide derived as the remainder)
+   * and scales linearly to zero when this prop is zero. ADR-0013.
    */
   readonly aiMoveDelayMs?: number;
+}
+
+/**
+ * AI per-move cycle phase durations at the default `aiMoveDelayMs = 700`.
+ * Scaled linearly when the caller passes a smaller value: at 0 every
+ * phase is 0 and the cycle resolves in a single tick (preserving the
+ * tests' synchronous-flush expectation, ADR-0007 §8 / ADR-0013).
+ */
+const DEFAULT_AI_MOVE_DELAY_MS = 700;
+const DEFAULT_AI_PREVIEW_FLASH_MS = 150;
+const DEFAULT_AI_PREVIEW_HOLD_MS = 200;
+// SLIDE is the remainder so FLASH + SLIDE + HOLD === total. At default:
+// 150 + 350 + 200 = 700.
+const DEFAULT_AI_SLIDE_MS =
+  DEFAULT_AI_MOVE_DELAY_MS - DEFAULT_AI_PREVIEW_FLASH_MS - DEFAULT_AI_PREVIEW_HOLD_MS;
+
+interface PerMovePhases {
+  readonly flashMs: number;
+  readonly slideMs: number;
+  readonly holdMs: number;
+}
+
+function phasesForTotalDelay(totalMs: number): PerMovePhases {
+  if (totalMs <= 0) {
+    return { flashMs: 0, slideMs: 0, holdMs: 0 };
+  }
+  const ratio = totalMs / DEFAULT_AI_MOVE_DELAY_MS;
+  return {
+    flashMs: Math.round(DEFAULT_AI_PREVIEW_FLASH_MS * ratio),
+    slideMs: Math.round(DEFAULT_AI_SLIDE_MS * ratio),
+    holdMs: Math.round(DEFAULT_AI_PREVIEW_HOLD_MS * ratio),
+  };
 }
 
 function getDefaultStorage(): StorageLike | null {
@@ -57,7 +95,7 @@ export function GameProvider({
   rng,
   storage,
   initialState,
-  aiMoveDelayMs = 250,
+  aiMoveDelayMs = DEFAULT_AI_MOVE_DELAY_MS,
 }: GameProviderProps): ReactElement {
   const effectiveRng = rng ?? cryptoRng;
   const effectiveStorage = storage === undefined ? getDefaultStorage() : storage;
@@ -95,12 +133,23 @@ export function GameProvider({
   }, [state, effectiveStorage]);
 
   // ------------------------------------------------------------------
-  // Sprint 6: AI turn driver.
+  // AI turn driver. (Sprint 6, restructured ADR-0013.)
   //
   // When `sideToMove !== humanSide` AND the game isn't over:
   //   - If there are no dice, dispatch `RollDice`.
-  //   - Otherwise, run the AI strategy to pick a turn-play and play
-  //     out its moves one by one (via `MoveChecker`), then `EndTurn`.
+  //   - Otherwise, run the AI strategy to pick a turn-play and play it
+  //     out one move at a time, with a FLASH / SLIDE / HOLD cycle per
+  //     move so the human can track each checker:
+  //
+  //         setAIPreview({ kind: 'source', from, to })
+  //         wait FLASH_MS                                  -- ~150 ms
+  //         dispatch MoveChecker(from, to)                 -- triggers slide
+  //         wait SLIDE_MS                                  -- ~350 ms
+  //         setAIPreview({ kind: 'destination', from, to })
+  //         wait HOLD_MS                                   -- ~200 ms
+  //
+  //     After the last move, clear the preview and dispatch `EndTurn`.
+  //     Total per-move cycle: 150 + 350 + 200 = 700 ms (default).
   //
   // The strategy uses the same injected `Rng` as the dice subsystem.
   // The "AI cannot cheat" invariant is preserved structurally:
@@ -115,8 +164,14 @@ export function GameProvider({
   // The hook uses a guard ref to ensure each AI turn is processed
   // exactly once even if the effect re-runs from an unrelated state
   // change.
+  //
+  // Cleanup: every scheduled `setTimeout` is collected in `timers` and
+  // cleared on effect teardown (unmount, dep change, or normal end of
+  // the AI turn). The `cancelled` flag short-circuits any timer that
+  // fires between teardown and the OS clearing it.
   // ------------------------------------------------------------------
   const aiInFlightRef = useRef<boolean>(false);
+  const [aiPreview, setAIPreview] = useState<AIPreview | null>(null);
   useEffect(() => {
     if (aiInFlightRef.current) return;
     if (state.gameResult !== null) return;
@@ -125,6 +180,17 @@ export function GameProvider({
 
     let cancelled = false;
     const timers: Array<ReturnType<typeof setTimeout>> = [];
+    const schedule = (fn: () => void, ms: number): void => {
+      // setTimeout with a 0 ms delay still defers to a fresh task tick,
+      // which keeps phase ordering consistent under aiMoveDelayMs === 0
+      // (tests rely on the AI turn completing in a tick without
+      // interleaving against unrelated React work).
+      const t = setTimeout(() => {
+        if (cancelled) return;
+        fn();
+      }, ms);
+      timers.push(t);
+    };
 
     // 1. Roll dice if not yet rolled. Yield to let the reducer apply
     //    before we re-enter and read the new state.
@@ -148,42 +214,57 @@ export function GameProvider({
       dice: state.dice,
       rng: rngRef.current,
     });
-    // 4. Dispatch each move on a timer so the human can see the play.
-    //    With aiMoveDelayMs === 0 we still go through `setTimeout(0)`
-    //    so all dispatches happen in the same microtask order — the
-    //    React batching is consistent and ref-guard cleanup fires
-    //    only after the last dispatch.
-    chosen.moves.forEach((move, i) => {
-      const delay = aiMoveDelayMs * (i + 1);
-      const t = setTimeout(() => {
-        if (cancelled) return;
-        dispatch({ type: 'MoveChecker', from: move.from, to: move.to });
-        // After the last move, end the turn.
-        if (i === chosen.moves.length - 1) {
-          // Schedule EndTurn slightly after the final move so the
-          // reducer applies it on a separate tick (avoids batching
-          // surprises in React 19 dev mode).
-          const t2 = setTimeout(() => {
-            if (cancelled) return;
-            dispatch({ type: 'EndTurn' });
-            aiInFlightRef.current = false;
-          }, aiMoveDelayMs);
-          timers.push(t2);
-        }
-      }, delay);
-      timers.push(t);
-    });
-    // Edge case: chosen.moves can be empty (the strategy chose the
-    // "play nothing" option when no moves can extend a partial play).
-    // We handled the "no plays at all" case above, but defensive:
+    // Defensive: TurnPlay enumeration always returns at least one
+    // play above; defensive zero-moves paths short-circuit here.
     if (chosen.moves.length === 0) {
       dispatch({ type: 'EndTurn' });
       aiInFlightRef.current = false;
+      return;
     }
+    // 4. Run the per-move FLASH / SLIDE / HOLD cycle for each move.
+    const phases = phasesForTotalDelay(aiMoveDelayMs);
+    let cursorMs = 0;
+    chosen.moves.forEach((move, i) => {
+      const isLast = i === chosen.moves.length - 1;
+      // Phase A: source flash. Schedule at the running cursor, then
+      // bump the cursor by the flash duration before scheduling the
+      // dispatch.
+      schedule(() => {
+        setAIPreview({ kind: 'source', position: move.from, from: move.from, to: move.to });
+      }, cursorMs);
+      cursorMs += phases.flashMs;
+      // Phase B: dispatch MoveChecker — the slide animation runs in
+      // CSS over phases.slideMs. Pre-emptively swap the preview to the
+      // destination cue at the *end* of the slide (next phase).
+      schedule(() => {
+        dispatch({ type: 'MoveChecker', from: move.from, to: move.to });
+      }, cursorMs);
+      cursorMs += phases.slideMs;
+      // Phase C: destination hold.
+      schedule(() => {
+        setAIPreview({
+          kind: 'destination',
+          position: move.to,
+          from: move.from,
+          to: move.to,
+        });
+      }, cursorMs);
+      cursorMs += phases.holdMs;
+      if (isLast) {
+        schedule(() => {
+          setAIPreview(null);
+          dispatch({ type: 'EndTurn' });
+          aiInFlightRef.current = false;
+        }, cursorMs);
+      }
+    });
 
     return () => {
       cancelled = true;
       for (const t of timers) clearTimeout(t);
+      // Clearing the preview on cleanup avoids a stale flash if the
+      // effect tears down mid-cycle (e.g. unmount or NewGame reset).
+      setAIPreview(null);
       aiInFlightRef.current = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -204,7 +285,11 @@ export function GameProvider({
 
   const value = useMemo<GameContextValue>(() => ({ state, dispatch }), [state]);
 
-  return <GameContext.Provider value={value}>{children}</GameContext.Provider>;
+  return (
+    <GameContext.Provider value={value}>
+      <AIPreviewContext.Provider value={aiPreview}>{children}</AIPreviewContext.Provider>
+    </GameContext.Provider>
+  );
 }
 
 /** Read the current game state. Throws when used outside a `GameProvider`. */

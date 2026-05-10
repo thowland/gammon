@@ -192,8 +192,11 @@ test('Reset turn restores the start-of-turn state', async ({ page }) => {
 test('AI moves automatically when it is black turn', async ({ page }) => {
   // Seed with sideToMove=black (no dice). AI should roll and play
   // automatically; eventually side flips back to white.
+  // ADR-0013: per-AI-move cycle is 700 ms (FLASH 150 + SLIDE 350 +
+  // HOLD 200), so a 4-move turn takes ~2.8 s. The 15 s ceiling
+  // comfortably absorbs the slower cadence without flake.
   await seedState(page, { side: 'black', humanSide: 'white', aiDifficulty: 'beginner' });
-  await expect(page.getByTestId('side-to-move')).toContainText('white', { timeout: 10000 });
+  await expect(page.getByTestId('side-to-move')).toContainText('white', { timeout: 15000 });
 });
 
 test('Board does not accept clicks on the AI turn', async ({ page }) => {
@@ -218,6 +221,6 @@ test('Board does not accept clicks on the AI turn', async ({ page }) => {
   // which case the selection might happen — so we only check this
   // BEFORE the AI completes. Wait briefly (just a tick) and then
   // assert. To make this deterministic across timing, just verify
-  // the AI eventually hands control back.
-  await expect(page.getByTestId('side-to-move')).toContainText('white', { timeout: 10000 });
+  // the AI eventually hands control back. ADR-0013: 700 ms / move.
+  await expect(page.getByTestId('side-to-move')).toContainText('white', { timeout: 15000 });
 });

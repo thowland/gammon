@@ -11,11 +11,18 @@
 :root {
   /* Mirrors `themes/traditional.ts` `animationDurations`. The TS
      module is the source of truth; these CSS variables exist purely
-     so global keyframes can reference durations without bridging. */
-  --gammon-anim-checker-slide: 150ms;
+     so global keyframes can reference durations without bridging.
+     Slide bumped 150 -> 350 ms in ADR-0013 so AI moves are trackable. */
+  --gammon-anim-checker-slide: 350ms;
   --gammon-anim-hit-to-bar: 250ms;
   --gammon-anim-dice-tumble: 400ms;
   --gammon-anim-turn-handoff: 500ms;
+  --gammon-anim-ai-preview-flash: 150ms;
+  --gammon-anim-ai-preview-hold: 200ms;
+  /* Cyan-blue accent reserved for the AI move-preview cue. Distinct
+     from the warm-gold `--gammon-accent-selection` (user selection)
+     and the sage-green legal-target ring. ADR-0013. */
+  --gammon-ai-preview-color: #4cc4ff;
 
   /* Page background gradient. */
   --gammon-page-bg-start: #1f2c20;
@@ -531,6 +538,62 @@ button:disabled {
   animation: gammon-turn-glow var(--gammon-anim-turn-handoff) ease-in-out;
 }
 
+/* ---------- AI move preview cue (ADR-0013) ----------------------- */
+/*
+ * When the computer opponent is about to make a move, the source point
+ * gets a soft cyan-blue pulse for ~150 ms before the slide; after the
+ * slide, the destination point gets a gentler hold for ~200 ms. The
+ * cue is **distinct in colour** from the user-driven selection (warm
+ * gold) and legal-target (sage green) so a glance can tell apart
+ * "I selected this" from "the AI is about to move this".
+ *
+ * Implementation note: the cue is rendered as a pseudo-element ring
+ * around the point's container `<g>` via a stroke-dasharray animation.
+ * In SVG we instead use a coloured rectangle overlay with the
+ * `gammon-ai-preview-source` / `gammon-ai-preview-destination` class —
+ * see `Point.tsx`.
+ */
+@keyframes gammon-ai-preview-source-pulse {
+  0% {
+    opacity: 0;
+    stroke-width: 0;
+  }
+  35% {
+    opacity: 0.95;
+    stroke-width: 4;
+  }
+  100% {
+    opacity: 0.7;
+    stroke-width: 3;
+  }
+}
+
+@keyframes gammon-ai-preview-destination-pulse {
+  0% {
+    opacity: 0;
+    stroke-width: 0;
+  }
+  30% {
+    opacity: 0.85;
+    stroke-width: 3;
+  }
+  100% {
+    opacity: 0.6;
+    stroke-width: 2.5;
+  }
+}
+
+.gammon-ai-preview-source {
+  animation: gammon-ai-preview-source-pulse var(--gammon-anim-ai-preview-flash) ease-out forwards;
+  pointer-events: none;
+}
+
+.gammon-ai-preview-destination {
+  animation: gammon-ai-preview-destination-pulse var(--gammon-anim-ai-preview-hold) ease-out
+    forwards;
+  pointer-events: none;
+}
+
 /* ---------- Focus indicators (Sprint 10) -------------------------- */
 
 /*
@@ -566,7 +629,9 @@ svg .gammon-point-hit:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .gammon-checker,
   .gammon-die.tumbling,
-  .gammon-turn-glow {
+  .gammon-turn-glow,
+  .gammon-ai-preview-source,
+  .gammon-ai-preview-destination {
     animation: none !important;
     transition: none !important;
   }

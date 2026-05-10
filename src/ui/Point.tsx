@@ -2,9 +2,11 @@ import type { KeyboardEvent, ReactElement } from 'react';
 import type { PointIndex, PointState } from '../rules/board';
 import { GRADIENT_IDS } from '../themes';
 import { traditionalColors as colors } from '../themes/traditional';
+import { useAIPreview } from './AIPreviewContext';
 import { Checker } from './Checker';
 import {
   CHECKER_RADIUS,
+  POINT_HEIGHT,
   POINT_WIDTH,
   checkerStackY,
   pointGeometry,
@@ -51,6 +53,12 @@ export function Point({ index, state, selected, legalTarget = false }: PointProp
   const triangle = trianglePath(geom.x, geom.baseY, geom.tipY, POINT_WIDTH);
   const isLight = index % 2 === 1;
   const fill = `url(#${gradientIdFor(isLight, geom.pointsDown)})`;
+  // ADR-0013: ephemeral AI move-preview cue. The cue is **distinct in
+  // colour** from the user-driven selection (warm gold) and legal-target
+  // (sage green); see `--gammon-ai-preview-color` in styles.css.
+  const aiPreview = useAIPreview();
+  const aiPreviewKind: 'source' | 'destination' | null =
+    aiPreview && aiPreview.position === index ? aiPreview.kind : null;
   return (
     <g
       data-position={index}
@@ -58,6 +66,7 @@ export function Point({ index, state, selected, legalTarget = false }: PointProp
       data-selected={selected ? 'true' : 'false'}
       data-legal-target={legalTarget ? 'true' : 'false'}
       data-point-shade={isLight ? 'light' : 'dark'}
+      data-ai-preview={aiPreviewKind ?? ''}
     >
       <path
         d={triangle}
@@ -79,6 +88,41 @@ export function Point({ index, state, selected, legalTarget = false }: PointProp
           opacity={0.55}
           pointerEvents="none"
           data-testid={`legal-target-${index}`}
+        />
+      ) : null}
+      {/*
+        AI move-preview overlay — ADR-0013.
+
+        Rendered as a coloured-stroke rectangle covering the point's
+        column so it reads as "the AI's eye is here", regardless of the
+        triangle's pointing direction. We use a per-cycle remount via
+        the `key` prop so the CSS animation fires fresh each time the
+        cue appears (otherwise the second source-flash on the same
+        point during a doubles turn would not retrigger the keyframe).
+        Colour comes from `--gammon-ai-preview-color` in styles.css —
+        kept distinct from selection (gold) and legal-target (green).
+      */}
+      {aiPreviewKind ? (
+        <rect
+          key={`${aiPreviewKind}-${index}`}
+          x={geom.x + 1}
+          y={Math.min(geom.baseY, geom.tipY)}
+          width={POINT_WIDTH - 2}
+          height={POINT_HEIGHT}
+          rx={4}
+          ry={4}
+          fill="none"
+          stroke="var(--gammon-ai-preview-color, #4cc4ff)"
+          strokeWidth={aiPreviewKind === 'source' ? 4 : 3}
+          opacity={aiPreviewKind === 'source' ? 0.95 : 0.7}
+          className={
+            aiPreviewKind === 'source'
+              ? 'gammon-ai-preview-source'
+              : 'gammon-ai-preview-destination'
+          }
+          data-ai-preview={aiPreviewKind}
+          data-testid={`ai-preview-${index}`}
+          pointerEvents="none"
         />
       ) : null}
       <text
