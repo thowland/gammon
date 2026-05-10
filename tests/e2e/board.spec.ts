@@ -108,22 +108,31 @@ async function seedState(page: Page, opts: SeedOpts = {}): Promise<void> {
     turnHits: [],
   };
   const blob = JSON.stringify(state);
-  // Wait for GameProvider's mount-side `saveGame` effect to have
-  // fired — signalled by the storage key being populated. Without
-  // this gate, our `setItem` below can land BEFORE the first save
-  // effect, which then overwrites our seed with `initialGameState`
-  // on the next React tick. That race was visible only on the
-  // iPad-safari profile under parallel workers; the wait is cheap on
-  // both.
-  await page.waitForFunction(
-    (key) => window.localStorage.getItem(key as string) !== null,
-    STORAGE_KEY
+  // Sprint 8 stability fix: write the seed via `addInitScript` instead of
+  // `setItem` + `reload`. `addInitScript` runs in the page context BEFORE
+  // any of the app's own scripts execute on the next navigation, so the
+  // GameProvider's synchronous `useReducer` initializer reads the seed
+  // we set — no race against the provider's mount-side `saveEffect`.
+  // The previous setItem-then-reload pattern was flaky on the
+  // ipad-safari profile under parallel-worker load: the provider's
+  // saveEffect could re-fire (overwriting our seed with
+  // `initialGameState`) between our `setItem` and the new page's
+  // `init()`. See ADR-0010 for the full diagnosis.
+  // Seed once-per-tab via sessionStorage gate. The script runs on every
+  // navigation in this context but only writes the seed on the first
+  // navigation after seedState was called; subsequent reloads (used by
+  // persistence tests) preserve the live state.
+  const seedToken = '__seed_' + Math.random().toString(36).slice(2);
+  await page.context().addInitScript(
+    ({ key, value, gate }) => {
+      if (!window.sessionStorage.getItem(gate)) {
+        window.localStorage.setItem(key, value);
+        window.sessionStorage.setItem(gate, '1');
+      }
+    },
+    { key: STORAGE_KEY, value: blob, gate: seedToken }
   );
-  await page.evaluate(
-    ([key, value]) => window.localStorage.setItem(key as string, value as string),
-    [STORAGE_KEY, blob]
-  );
-  await page.reload();
+  await page.goto('/');
   await expect(page.getByTestId('board-svg')).toBeVisible();
   if (opts.d1 !== undefined && opts.d2 !== undefined) {
     await expect(page.getByTestId('die-1')).toHaveAttribute('data-die-value', String(opts.d1));

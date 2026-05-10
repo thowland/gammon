@@ -84,15 +84,25 @@ async function seedState(page: Page, opts: SeedOpts = {}): Promise<void> {
     turnHits: [],
   };
   const blob = JSON.stringify(state);
-  await page.waitForFunction(
-    (key) => window.localStorage.getItem(key as string) !== null,
-    STORAGE_KEY
+  // Sprint 8 stability fix: see board.spec.ts seedState. Use
+  // `addInitScript` to write the seed BEFORE the app's scripts run, so
+  // the GameProvider's `init()` reads the seed without racing against
+  // the provider's mount-side `saveEffect`. ADR-0010.
+  // Seed once-per-tab via sessionStorage gate. The script runs on every
+  // navigation in this context but only writes the seed on the first
+  // navigation after seedState was called; subsequent reloads (used by
+  // persistence tests) preserve the live state.
+  const seedToken = '__seed_' + Math.random().toString(36).slice(2);
+  await page.context().addInitScript(
+    ({ key, value, gate }) => {
+      if (!window.sessionStorage.getItem(gate)) {
+        window.localStorage.setItem(key, value);
+        window.sessionStorage.setItem(gate, '1');
+      }
+    },
+    { key: STORAGE_KEY, value: blob, gate: seedToken }
   );
-  await page.evaluate(
-    ([key, value]) => window.localStorage.setItem(key as string, value as string),
-    [STORAGE_KEY, blob]
-  );
-  await page.reload();
+  await page.goto('/');
   await expect(page.getByTestId('board-svg')).toBeVisible();
 }
 

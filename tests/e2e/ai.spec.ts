@@ -89,15 +89,31 @@ async function seedState(page: Page, opts: SeedOpts = {}): Promise<void> {
     turnHits: [],
   };
   const blob = JSON.stringify(state);
-  await page.waitForFunction(
-    (key) => window.localStorage.getItem(key as string) !== null,
-    STORAGE_KEY
+  // Sprint 8 stability fix: write the seed via `addInitScript` instead of
+  // `setItem` + `reload`. `addInitScript` runs in the page context BEFORE
+  // any of the app's own scripts execute on the next navigation, so the
+  // GameProvider's synchronous `useReducer` initializer reads the seed
+  // we set — no race against the provider's mount-side `saveEffect`.
+  // The previous setItem-then-reload pattern was flaky on the
+  // ipad-safari profile under parallel-worker load: the provider's
+  // saveEffect could re-fire during teardown / hydration of the old
+  // page, overwriting the seeded value before the new page's init() ran.
+  // See ADR-0010 for the diagnosis.
+  // Seed once-per-tab via sessionStorage gate. The script runs on every
+  // navigation in this context but only writes the seed on the first
+  // navigation after seedState was called; subsequent reloads (used by
+  // persistence tests) preserve the live state.
+  const seedToken = '__seed_' + Math.random().toString(36).slice(2);
+  await page.context().addInitScript(
+    ({ key, value, gate }) => {
+      if (!window.sessionStorage.getItem(gate)) {
+        window.localStorage.setItem(key, value);
+        window.sessionStorage.setItem(gate, '1');
+      }
+    },
+    { key: STORAGE_KEY, value: blob, gate: seedToken }
   );
-  await page.evaluate(
-    ([key, value]) => window.localStorage.setItem(key as string, value as string),
-    [STORAGE_KEY, blob]
-  );
-  await page.reload();
+  await page.goto('/');
   await expect(page.getByTestId('board-svg')).toBeVisible();
 }
 

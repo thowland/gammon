@@ -4,6 +4,7 @@ Running index of architectural decisions. Newest entries at the top.
 
 | Date       | ID                                             | Title                                                                                    | Status   |
 | ---------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------- | -------- |
+| 2026-05-09 | [ADR-0010](./0010-e2e-seed-via-init-script.md) | e2e seedState — write the seed via `addInitScript` to close the saveEffect race window   | Accepted |
 | 2026-05-09 | [ADR-0009](./0009-supporting-ui.md)            | Supporting UI: notation, settings, stats, Show Moves, Resign, schema v5→v6               | Accepted |
 | 2026-05-09 | [ADR-0008](./0008-match-play.md)               | Match play, schema v4→v5, NewGame vs NewMatch, SetMatchTarget timing                     | Accepted |
 | 2026-05-09 | [ADR-0007](./0007-ai-and-turn-lifecycle.md)    | AI strategies, turn lifecycle (Done/Undo/Reset), schema v3→v4, AI-cannot-cheat structure | Accepted |
