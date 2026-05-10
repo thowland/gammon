@@ -191,14 +191,16 @@ export const traditionalColors: ThemeColors = {
  * across components. CSS `--gammon-anim-*` custom properties mirror
  * these values via `styles.css`.
  *
- * The slide duration was increased from 150 ms to 350 ms in ADR-0013
- * to make the AI's checker movements trackable by the human eye. The
- * hit-to-bar duration is intentionally still 250 ms — it kicks in only
- * for hit blots, where a longer travel would feel sluggish.
+ * The slide duration moved 150 -> 350 (ADR-0013) and then 350 -> 600
+ * after further playtesting feedback that AI moves were still hard to
+ * track at 350. The AI per-move cycle default moved 700 -> 1200 ms in
+ * the same pass; the preview flash/hold scaled linearly to 257/343 ms
+ * to match. Hit-to-bar stays at 250 ms — it co-occurs with a normal
+ * slide and a longer travel would delay the visual settle.
  */
 export const animationDurations = {
   /** Checker slide between points / bar / off-tray. */
-  checkerSlideMs: 350,
+  checkerSlideMs: 600,
   /** Hit-to-bar travel. Faster than a normal slide because it co-occurs
    *  with the slide of the hitting checker — overshooting it here would
    *  delay the visual settle. */
@@ -208,9 +210,9 @@ export const animationDurations = {
   /** Subtle glow that flashes on turn handoff. */
   turnHandoffMs: 500,
   /** AI move-preview flash on the source point (before the slide). */
-  aiPreviewFlashMs: 150,
+  aiPreviewFlashMs: 257,
   /** AI move-preview hold on the destination point (after the slide). */
-  aiPreviewHoldMs: 200,
+  aiPreviewHoldMs: 343,
 } as const;
 
 /** Font stacks. We choose a system stack to keep the offline-first

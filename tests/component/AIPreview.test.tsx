@@ -11,8 +11,8 @@
  * We use the real per-move cycle by passing a small but non-zero
  * `aiMoveDelayMs` (60 ms total) so the FLASH/SLIDE/HOLD phases unfold
  * in real time rather than collapsing to zero. The phases scale
- * linearly with the total, so 60 ms / 700 ms ≈ 8.6× compression: ~13 ms
- * flash, ~30 ms slide, ~17 ms hold.
+ * linearly against a 700 ms reference (FLASH 150 / SLIDE 350 / HOLD 200),
+ * so 60 ms ≈ 13 / 30 / 17 ms regardless of the production default.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -53,8 +53,8 @@ describe('AI move-preview cue (ADR-0013)', () => {
         rng={seededRng(11)}
         storage={new MemoryStorage()}
         initialState={initial}
-        // 700 ms scales to 60 ms by /11.6; phases ≈ 13 / 30 / 17. Long
-        // enough for waitFor() polling to catch each phase but short
+        // The 700 ms reference scales to 60 ms by /11.6; phases ≈ 13 / 30 / 17.
+        // Long enough for waitFor() polling to catch each phase but short
         // enough to keep the test fast.
         aiMoveDelayMs={60}
       >

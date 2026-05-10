@@ -42,28 +42,30 @@ interface GameProviderProps {
   readonly initialState?: GameState;
   /**
    * Total per-AI-move cycle time in milliseconds (FLASH + SLIDE + HOLD).
-   * Defaults to 700 ms in the browser; tests pass `0` to flush moves
-   * synchronously. The internal split is FLASH 150 / SLIDE 350 / HOLD
-   * 200 (tunable via {@link AI_PREVIEW_FLASH_MS},
-   * {@link AI_PREVIEW_HOLD_MS}, with the slide derived as the remainder)
-   * and scales linearly to zero when this prop is zero. ADR-0013.
+   * Defaults to 1200 ms in the browser; tests pass `0` to flush moves
+   * synchronously. At the default, the internal split is approximately
+   * FLASH 257 / SLIDE 600 / HOLD 343, derived by linear scaling from the
+   * reference ratios (150 / 350 / 200 at a 700 ms cycle); scales linearly
+   * to zero when this prop is zero. ADR-0013.
    */
   readonly aiMoveDelayMs?: number;
 }
 
 /**
- * AI per-move cycle phase durations at the default `aiMoveDelayMs = 700`.
- * Scaled linearly when the caller passes a smaller value: at 0 every
- * phase is 0 and the cycle resolves in a single tick (preserving the
- * tests' synchronous-flush expectation, ADR-0007 §8 / ADR-0013).
+ * AI per-move cycle phase durations. The phase ratios are anchored at a
+ * 700 ms reference cycle (FLASH 150 / SLIDE 350 / HOLD 200 — see ADR-0013)
+ * and scaled linearly to whatever total the caller passes via
+ * `aiMoveDelayMs`. At 0 every phase is 0 and the cycle resolves in a
+ * single tick (preserving the tests' synchronous-flush expectation,
+ * ADR-0007 §8 / ADR-0013). The default total was bumped from 700 ms to
+ * 1200 ms after playtesting feedback that AI moves were still hard to
+ * track at 700.
  */
-const DEFAULT_AI_MOVE_DELAY_MS = 700;
-const DEFAULT_AI_PREVIEW_FLASH_MS = 150;
-const DEFAULT_AI_PREVIEW_HOLD_MS = 200;
-// SLIDE is the remainder so FLASH + SLIDE + HOLD === total. At default:
-// 150 + 350 + 200 = 700.
-const DEFAULT_AI_SLIDE_MS =
-  DEFAULT_AI_MOVE_DELAY_MS - DEFAULT_AI_PREVIEW_FLASH_MS - DEFAULT_AI_PREVIEW_HOLD_MS;
+const DEFAULT_AI_MOVE_DELAY_MS = 1200;
+const REFERENCE_AI_MOVE_DELAY_MS = 700;
+const REFERENCE_FLASH_MS = 150;
+const REFERENCE_HOLD_MS = 200;
+const REFERENCE_SLIDE_MS = REFERENCE_AI_MOVE_DELAY_MS - REFERENCE_FLASH_MS - REFERENCE_HOLD_MS;
 
 interface PerMovePhases {
   readonly flashMs: number;
@@ -75,11 +77,11 @@ function phasesForTotalDelay(totalMs: number): PerMovePhases {
   if (totalMs <= 0) {
     return { flashMs: 0, slideMs: 0, holdMs: 0 };
   }
-  const ratio = totalMs / DEFAULT_AI_MOVE_DELAY_MS;
+  const ratio = totalMs / REFERENCE_AI_MOVE_DELAY_MS;
   return {
-    flashMs: Math.round(DEFAULT_AI_PREVIEW_FLASH_MS * ratio),
-    slideMs: Math.round(DEFAULT_AI_SLIDE_MS * ratio),
-    holdMs: Math.round(DEFAULT_AI_PREVIEW_HOLD_MS * ratio),
+    flashMs: Math.round(REFERENCE_FLASH_MS * ratio),
+    slideMs: Math.round(REFERENCE_SLIDE_MS * ratio),
+    holdMs: Math.round(REFERENCE_HOLD_MS * ratio),
   };
 }
 
@@ -144,12 +146,12 @@ export function GameProvider({
   //         setAIPreview({ kind: 'source', from, to })
   //         wait FLASH_MS                                  -- ~150 ms
   //         dispatch MoveChecker(from, to)                 -- triggers slide
-  //         wait SLIDE_MS                                  -- ~350 ms
+  //         wait SLIDE_MS                                  -- ~600 ms
   //         setAIPreview({ kind: 'destination', from, to })
-  //         wait HOLD_MS                                   -- ~200 ms
+  //         wait HOLD_MS                                   -- ~343 ms
   //
   //     After the last move, clear the preview and dispatch `EndTurn`.
-  //     Total per-move cycle: 150 + 350 + 200 = 700 ms (default).
+  //     Total per-move cycle: ~257 + ~600 + ~343 = 1200 ms (default).
   //
   // The strategy uses the same injected `Rng` as the dice subsystem.
   // The "AI cannot cheat" invariant is preserved structurally:

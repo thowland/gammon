@@ -12,13 +12,16 @@
   /* Mirrors `themes/traditional.ts` `animationDurations`. The TS
      module is the source of truth; these CSS variables exist purely
      so global keyframes can reference durations without bridging.
-     Slide bumped 150 -> 350 ms in ADR-0013 so AI moves are trackable. */
-  --gammon-anim-checker-slide: 350ms;
+     Slide bumped 150 -> 350 ms in ADR-0013 so AI moves are trackable.
+     Bumped again 350 -> 600 ms after playtesting still felt fast; the
+     AI per-move cycle default also moved 700 -> 1200 ms. The flash and
+     hold pulses scaled with it (150 -> 257, 200 -> 343). */
+  --gammon-anim-checker-slide: 600ms;
   --gammon-anim-hit-to-bar: 250ms;
   --gammon-anim-dice-tumble: 400ms;
   --gammon-anim-turn-handoff: 500ms;
-  --gammon-anim-ai-preview-flash: 150ms;
-  --gammon-anim-ai-preview-hold: 200ms;
+  --gammon-anim-ai-preview-flash: 257ms;
+  --gammon-anim-ai-preview-hold: 343ms;
   /* Cyan-blue accent reserved for the AI move-preview cue. Distinct
      from the warm-gold `--gammon-accent-selection` (user selection)
      and the sage-green legal-target ring. ADR-0013. */

@@ -72,10 +72,11 @@ describe('themes — gradient / filter ids', () => {
 });
 
 describe('themes — animation durations', () => {
-  it('checker slide is around 350ms (ADR-0013: trackable AI moves)', () => {
-    // ADR-0013 bumped this from 150 ms (Sprint 9) to 350 ms because the
-    // 150 ms slide was too fast to follow the AI's checkers.
-    expect(animationDurations.checkerSlideMs).toBe(350);
+  it('checker slide is around 600ms (ADR-0013 revised: trackable AI moves)', () => {
+    // ADR-0013 bumped this 150 -> 350 in Sprint 11 follow-up, then again
+    // 350 -> 600 after further playtesting. The slide is the longest
+    // phase of the AI per-move cycle; the eye tracks the moving checker.
+    expect(animationDurations.checkerSlideMs).toBe(600);
   });
 
   it('hit-to-bar is left at 250ms — short hits read better than long ones', () => {
@@ -95,17 +96,19 @@ describe('themes — animation durations', () => {
     expect(animationDurations.turnHandoffMs).toBeLessThanOrEqual(800);
   });
 
-  it('AI move-preview phases sum with the slide to the default 700ms cycle', () => {
-    // ADR-0013: total per-AI-move cycle = FLASH + SLIDE + HOLD = 700 ms.
-    // The provider's `aiMoveDelayMs` default is 700 and the phases scale
-    // linearly, so the constants here must add up at full scale.
-    expect(animationDurations.aiPreviewFlashMs).toBe(150);
-    expect(animationDurations.aiPreviewHoldMs).toBe(200);
+  it('AI move-preview phases sum with the slide to the default 1200ms cycle', () => {
+    // ADR-0013: total per-AI-move cycle = FLASH + SLIDE + HOLD. Default
+    // total bumped 700 -> 1200 ms in the playtesting follow-up. The
+    // constants are anchored to the ratios at the 700 ms reference
+    // (150 / 350 / 200) and scaled linearly to 1200 (257 / 600 / 343).
+    expect(animationDurations.aiPreviewFlashMs).toBe(257);
+    expect(animationDurations.checkerSlideMs).toBe(600);
+    expect(animationDurations.aiPreviewHoldMs).toBe(343);
     expect(
       animationDurations.aiPreviewFlashMs +
         animationDurations.checkerSlideMs +
         animationDurations.aiPreviewHoldMs
-    ).toBe(700);
+    ).toBe(1200);
   });
 });
 
