@@ -1,0 +1,215 @@
+/**
+ * Traditional theme — Sprint 9.
+ *
+ * The single canonical visual palette + gradient definitions for the
+ * Phase 1 "traditional" wood-grain theme (PRD §3.8). Phase 2 will add
+ * a sibling `highContrast.ts` exposing the same shape; the Settings
+ * panel's currently-locked `theme: 'traditional'` field reads from this
+ * module so swapping themes is a one-import change.
+ *
+ * **Architectural note.** Lives under `src/themes/` per PRD §5.2. The
+ * file is pure — exports plain data, no DOM, no React. UI components
+ * import the colours; SVG `<defs>` blocks reference the gradient ids.
+ *
+ * **Colourblind contrast.** The light-vs-dark wood for triangles and
+ * the ivory-vs-walnut checkers stay distinguishable under deuteranopia
+ * and protanopia simulation: the chosen tones differ in luminance (not
+ * just hue), which is the colour-blindness-safe property.
+ */
+
+/**
+ * The shape every theme must implement. Phase 2's `high-contrast` theme
+ * will export the same shape — adding it is "write a sibling file,
+ * register it in `themes/index.ts`, and let Settings pick it up."
+ */
+export interface ThemeColors {
+  /** Page background behind the board (leather/felt look). */
+  readonly background: {
+    readonly start: string;
+    readonly end: string;
+  };
+  /** Wood grain on the board frame (rails). */
+  readonly frame: {
+    readonly light: string;
+    readonly mid: string;
+    readonly dark: string;
+  };
+  /** Inner playing surface. */
+  readonly surface: {
+    readonly light: string;
+    readonly dark: string;
+  };
+  /** Triangle (point) inlay colours. */
+  readonly point: {
+    readonly lightTop: string;
+    readonly lightBottom: string;
+    readonly darkTop: string;
+    readonly darkBottom: string;
+    readonly numberLabel: string;
+  };
+  /** The bar dividing the two halves. */
+  readonly bar: {
+    readonly start: string;
+    readonly mid: string;
+    readonly end: string;
+  };
+  /** Checkers — ivory cream and dark walnut/chocolate. */
+  readonly checker: {
+    readonly white: {
+      readonly highlight: string;
+      readonly mid: string;
+      readonly shadow: string;
+      readonly rim: string;
+      readonly label: string;
+    };
+    readonly black: {
+      readonly highlight: string;
+      readonly mid: string;
+      readonly shadow: string;
+      readonly rim: string;
+      readonly label: string;
+    };
+  };
+  /** Off-tray (bear-off) wooden trim. */
+  readonly offTray: {
+    readonly start: string;
+    readonly end: string;
+    readonly inner: string;
+  };
+  /** Selection / highlight accents. */
+  readonly accent: {
+    readonly selection: string;
+    readonly legalTarget: string;
+    readonly turnGlowHuman: string;
+    readonly turnGlowAi: string;
+  };
+  /** Dice — white with black pips, drop shadow. */
+  readonly dice: {
+    readonly start: string;
+    readonly end: string;
+    readonly pip: string;
+    readonly border: string;
+  };
+}
+
+/**
+ * Stable SVG `<linearGradient>` / `<radialGradient>` ids used by the
+ * board's `<defs>` block. Keeping them as named constants prevents
+ * string drift between defs and consumers.
+ */
+export const GRADIENT_IDS = {
+  frame: 'g-frame',
+  surfaceLeft: 'g-surface-left',
+  surfaceRight: 'g-surface-right',
+  pointLightDown: 'g-point-light-down',
+  pointLightUp: 'g-point-light-up',
+  pointDarkDown: 'g-point-dark-down',
+  pointDarkUp: 'g-point-dark-up',
+  bar: 'g-bar',
+  checkerWhite: 'g-checker-white',
+  checkerBlack: 'g-checker-black',
+  offTray: 'g-off-tray',
+  dice: 'g-dice',
+} as const;
+
+/** Filter ids — used for soft drop-shadows on checkers and dice. */
+export const FILTER_IDS = {
+  checkerShadow: 'f-checker-shadow',
+  diceShadow: 'f-dice-shadow',
+} as const;
+
+/**
+ * Traditional palette. Values chosen for warmth, low saturation, and
+ * adequate luminance contrast under common colour-blindness types
+ * (deuteranopia, protanopia, tritanopia — see header note).
+ */
+export const traditionalColors: ThemeColors = {
+  background: {
+    start: '#1f2c20', // deep felt green
+    end: '#0d1410',
+  },
+  frame: {
+    light: '#7a4a23',
+    mid: '#5a3115',
+    dark: '#3a1d09',
+  },
+  surface: {
+    light: '#c9a279',
+    dark: '#9b6b3f',
+  },
+  point: {
+    // Light triangles — beige inlay.
+    lightTop: '#f0d9b5',
+    lightBottom: '#d8b88a',
+    // Dark triangles — walnut inlay.
+    darkTop: '#7a4a23',
+    darkBottom: '#4a2a10',
+    numberLabel: '#3a2a18',
+  },
+  bar: {
+    start: '#6a3d1a',
+    mid: '#4a2810',
+    end: '#2a1606',
+  },
+  checker: {
+    white: {
+      highlight: '#fff8e8',
+      mid: '#e8dcb8',
+      shadow: '#9c8b62',
+      rim: '#5a4828',
+      label: '#3a2a18',
+    },
+    black: {
+      highlight: '#5a3a22',
+      mid: '#3a2210',
+      shadow: '#1a0d04',
+      rim: '#0a0502',
+      label: '#f0d9b5',
+    },
+  },
+  offTray: {
+    start: '#6a3d1a',
+    end: '#3a1d09',
+    inner: '#2a1606',
+  },
+  accent: {
+    selection: '#f4d35e', // warm gold against the wood
+    legalTarget: '#7fb069', // sage green (colourblind-distinct vs gold)
+    turnGlowHuman: '#a8d8a8',
+    turnGlowAi: '#d8a8a8',
+  },
+  dice: {
+    start: '#fdfdfb',
+    end: '#e8e4d8',
+    pip: '#1a1208',
+    border: '#3a2a18',
+  },
+};
+
+/**
+ * Animation timings (ms) — read by the UI to keep durations consistent
+ * across components. CSS `--gammon-anim-*` custom properties mirror
+ * these values via `styles.css`.
+ */
+export const animationDurations = {
+  /** Checker slide between points / bar / off-tray. */
+  checkerSlideMs: 150,
+  /** Hit-to-bar travel. Slightly slower than a normal slide so the
+   *  hit reads visually. */
+  hitToBarMs: 250,
+  /** Dice tumble before settling on the rolled value. */
+  diceTumbleMs: 400,
+  /** Subtle glow that flashes on turn handoff. */
+  turnHandoffMs: 500,
+} as const;
+
+/** Font stacks. We choose a system stack to keep the offline-first
+ *  invariant intact (PRD non-functional: offline). Web fonts would
+ *  add a network dependency on first paint. The serif stack mimics
+ *  classical book typography (Crimson / Garamond family); the sans
+ *  stack is a clean platform default. Documented in ADR-0011. */
+export const fonts = {
+  serif:
+    '"Iowan Old Style", "Palatino Linotype", "Book Antiqua", "Hoefler Text", Palatino, Georgia, serif',
+  sans: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+} as const;

@@ -8,9 +8,18 @@
 
 import type { PointIndex, Position } from '../rules/board';
 
-/** SVG canvas geometry. Sprint 9 will tune; these are functional placeholders. */
+/** SVG canvas geometry. Sprint 9 left these alone (no schema change to
+ *  existing layout) and instead added a wooden frame *outside* the
+ *  playing field, controlled by FRAME_WIDTH below. */
 export const BOARD_WIDTH = 900;
 export const BOARD_HEIGHT = 600;
+
+/**
+ * Width of the decorative wooden frame drawn just inside the SVG
+ * viewBox. The frame is purely decorative — points / checkers /
+ * dice positions don't reference it. Sprint 9.
+ */
+export const FRAME_WIDTH = 8;
 
 /** Width of the central bar (between the two halves). */
 export const BAR_WIDTH = 60;

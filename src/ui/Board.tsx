@@ -1,15 +1,19 @@
 import {
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type PointerEvent,
   type ReactElement,
 } from 'react';
 import { type PointIndex, type Position, isPointIndex, isPosition } from '../rules/board';
 import { legalDestinationsFrom } from '../rules/moves';
+import { GRADIENT_IDS } from '../themes';
 import { useGameDispatch, useGameState } from './GameProvider';
 import { Bar } from './Bar';
+import { BoardDefs } from './BoardDefs';
 import { Checker } from './Checker';
 import { DiceTray } from './DiceTray';
 import { OffTray } from './OffTray';
@@ -20,6 +24,7 @@ import {
   BOARD_HEIGHT,
   BOARD_WIDTH,
   CHECKER_RADIUS,
+  FRAME_WIDTH,
   OFF_TRAY_WIDTH,
   POINT_HEIGHT,
   POINT_WIDTH,
@@ -255,6 +260,27 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
     legalTargets.has(drag.hoverPosition)
   );
 
+  // ------------------------------------------------------------------
+  // Turn-handoff glow — Sprint 9.
+  //
+  // When sideToMove flips, briefly flash a glow on the side that just
+  // gained control. We track the previous side in a ref and toggle a
+  // `glowing` flag for the animation duration. The flag drives a
+  // `data-glow-side` attribute on the SVG root that the glow ring
+  // (drawn near the bar) reads.
+  // ------------------------------------------------------------------
+  const prevSideRef = useRef<typeof state.sideToMove | null>(null);
+  const [glowSide, setGlowSide] = useState<typeof state.sideToMove | null>(null);
+  useEffect(() => {
+    if (prevSideRef.current !== null && prevSideRef.current !== state.sideToMove) {
+      setGlowSide(state.sideToMove);
+      const t = setTimeout(() => setGlowSide(null), 500);
+      prevSideRef.current = state.sideToMove;
+      return () => clearTimeout(t);
+    }
+    prevSideRef.current = state.sideToMove;
+  }, [state.sideToMove]);
+
   return (
     <svg
       ref={svgRef}
@@ -262,17 +288,68 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
       aria-label="Backgammon board"
       viewBox={`0 0 ${BOARD_WIDTH} ${BOARD_HEIGHT}`}
       width="100%"
-      height="auto"
-      style={{ touchAction: 'none', userSelect: 'none', maxWidth: '100%' }}
+      height="100%"
+      preserveAspectRatio="xMidYMid meet"
+      style={{ touchAction: 'none', userSelect: 'none', display: 'block' }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerCancel}
       data-testid="board-svg"
       data-drag-over-legal={dragOverLegal ? 'true' : 'false'}
+      data-theme="traditional"
+      data-glow-side={glowSide ?? ''}
     >
-      {/* Background */}
-      <rect width={BOARD_WIDTH} height={BOARD_HEIGHT} fill="#deb887" />
+      <BoardDefs />
+
+      {/* Wood-grain frame — fills the entire viewBox. */}
+      <rect
+        width={BOARD_WIDTH}
+        height={BOARD_HEIGHT}
+        fill={`url(#${GRADIENT_IDS.frame})`}
+        data-testid="board-frame"
+      />
+
+      {/* Top and bottom rails — the dark strips that visually delimit
+          the wooden border above/below the playing field. They sit
+          outside the points so the frame reads as a "rail" rather than
+          a flat colour. */}
+      <rect
+        x={FRAME_WIDTH}
+        y={FRAME_WIDTH}
+        width={BOARD_WIDTH - FRAME_WIDTH * 2}
+        height={TOP_MARGIN - FRAME_WIDTH}
+        fill={`url(#${GRADIENT_IDS.frame})`}
+        opacity={0.6}
+      />
+      <rect
+        x={FRAME_WIDTH}
+        y={BOARD_HEIGHT - TOP_MARGIN}
+        width={BOARD_WIDTH - FRAME_WIDTH * 2}
+        height={TOP_MARGIN - FRAME_WIDTH}
+        fill={`url(#${GRADIENT_IDS.frame})`}
+        opacity={0.6}
+      />
+
+      {/* Inner playing surfaces — left half (points 7..18) and right
+          half (points 1..6, 19..24). The split mirrors the bar's
+          position so the surface gradient lines up cleanly. */}
+      <rect
+        x={OFF_TRAY_WIDTH}
+        y={TOP_MARGIN}
+        width={6 * POINT_WIDTH}
+        height={BOARD_HEIGHT - TOP_MARGIN * 2}
+        fill={`url(#${GRADIENT_IDS.surfaceLeft})`}
+        data-testid="surface-left"
+      />
+      <rect
+        x={OFF_TRAY_WIDTH + 6 * POINT_WIDTH + BAR_WIDTH}
+        y={TOP_MARGIN}
+        width={6 * POINT_WIDTH}
+        height={BOARD_HEIGHT - TOP_MARGIN * 2}
+        fill={`url(#${GRADIENT_IDS.surfaceRight})`}
+        data-testid="surface-right"
+      />
 
       <OffTray off={state.board.off} selected={state.selection === 'off'} />
 
@@ -294,6 +371,33 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
       <Bar bar={state.board.bar} selected={state.selection === 'bar'} />
 
       <DiceTray dice={state.dice} previousDice={state.previousDice} />
+
+      {/* Turn-handoff glow ring — Sprint 9.
+          A soft rectangular outline drawn around the half belonging to
+          the side that just got the turn. Animation is the
+          `gammon-turn-glow` keyframe defined in styles.css; the
+          `gammon-turn-glow` class is applied via `data-glow-side`. */}
+      {glowSide ? (
+        <rect
+          className="gammon-turn-glow"
+          data-testid="turn-glow"
+          data-glow-side={glowSide}
+          x={glowSide === 'white' ? OFF_TRAY_WIDTH + 6 * POINT_WIDTH + BAR_WIDTH : OFF_TRAY_WIDTH}
+          y={TOP_MARGIN}
+          width={6 * POINT_WIDTH}
+          height={BOARD_HEIGHT - TOP_MARGIN * 2}
+          fill="none"
+          stroke={glowSide === 'white' ? '#a8d8a8' : '#d8a8a8'}
+          strokeWidth={2}
+          opacity={0.85}
+          pointerEvents="none"
+          style={
+            {
+              '--gammon-glow-color': glowSide === 'white' ? '#a8d8a8' : '#d8a8a8',
+            } as CSSProperties
+          }
+        />
+      ) : null}
 
       {/* Show Moves overlay — Sprint 8. Rendered between dice and
           drag ghost so an active drag still appears on top. */}

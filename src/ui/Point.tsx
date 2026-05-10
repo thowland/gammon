@@ -1,5 +1,7 @@
 import type { ReactElement } from 'react';
 import type { PointIndex, PointState } from '../rules/board';
+import { GRADIENT_IDS } from '../themes';
+import { traditionalColors as colors } from '../themes/traditional';
 import { Checker } from './Checker';
 import {
   CHECKER_RADIUS,
@@ -24,40 +26,43 @@ export interface PointProps {
  * delegation; this component is a leaf renderer plus the `data-position`
  * hook the delegating handler uses to identify the target point.
  *
- * Sprint 3 adds the `legalTarget` prop: when set, the point renders a
- * coloured halo so tap-to-show-legal-destinations can highlight legal
- * targets without conflicting with the existing `selected` styling.
+ * Sprint 9 visual: each triangle uses one of four gradients
+ * (`light`/`dark` x `pointing-down`/`pointing-up`) registered in
+ * `BoardDefs`, so the colour reads as inlay rather than flat fill. The
+ * legal-target ring still renders in the accent green; selected
+ * borders use the warm accent gold.
  */
 export function Point({ index, state, selected, legalTarget = false }: PointProps): ReactElement {
   const geom = pointGeometry(index);
   const triangle = trianglePath(geom.x, geom.baseY, geom.tipY, POINT_WIDTH);
-  // Alternate light/dark triangles based on parity (Sprint 9 polish-ready).
-  const fill = index % 2 === 0 ? '#b58863' : '#f0d9b5';
+  const isLight = index % 2 === 1;
+  const fill = `url(#${gradientIdFor(isLight, geom.pointsDown)})`;
   return (
     <g
       data-position={index}
       data-testid={positionTestId(index)}
       data-selected={selected ? 'true' : 'false'}
       data-legal-target={legalTarget ? 'true' : 'false'}
+      data-point-shade={isLight ? 'light' : 'dark'}
     >
       <path
         d={triangle}
         fill={fill}
-        stroke={selected ? '#2266dd' : '#222'}
-        strokeWidth={selected ? 3 : 1}
+        stroke={selected ? colors.accent.selection : 'rgba(0,0,0,0.4)'}
+        strokeWidth={selected ? 3 : 0.6}
+        data-testid={`triangle-${index}`}
       />
       {/*
-        Visible legal-target ring rendered as a small circle near the
-        triangle tip. Sprint 9 will tune position and styling; for
-        Sprint 3 this is just a clear, click-stable marker.
+        Legal-target ring — a halo at the base of the triangle so it
+        doesn't fight with stacked checkers.
       */}
       {legalTarget ? (
         <circle
           cx={geom.centerX}
           cy={(geom.baseY + geom.tipY) / 2}
           r={CHECKER_RADIUS / 2}
-          fill="#3aa14a"
-          opacity={0.45}
+          fill={colors.accent.legalTarget}
+          opacity={0.55}
           pointerEvents="none"
           data-testid={`legal-target-${index}`}
         />
@@ -66,8 +71,9 @@ export function Point({ index, state, selected, legalTarget = false }: PointProp
         x={geom.centerX}
         y={geom.pointsDown ? geom.baseY - 4 : geom.baseY + 14}
         textAnchor="middle"
-        fontSize={12}
-        fill="#333"
+        fontSize={11}
+        fill={colors.point.numberLabel}
+        opacity={0.7}
         pointerEvents="none"
       >
         {index}
@@ -75,6 +81,11 @@ export function Point({ index, state, selected, legalTarget = false }: PointProp
       {state.count > 0 && state.side ? renderStack(index, state.count, state.side) : null}
     </g>
   );
+}
+
+function gradientIdFor(isLight: boolean, pointsDown: boolean): string {
+  if (isLight) return pointsDown ? GRADIENT_IDS.pointLightDown : GRADIENT_IDS.pointLightUp;
+  return pointsDown ? GRADIENT_IDS.pointDarkDown : GRADIENT_IDS.pointDarkUp;
 }
 
 function trianglePath(x: number, baseY: number, tipY: number, width: number): string {
@@ -93,6 +104,7 @@ function renderStack(index: PointIndex, count: number, side: 'white' | 'black'):
     elems.push(<Checker key={i} cx={geom.centerX} cy={checkerStackY(index, i)} side={side} />);
   }
   if (count > 5) {
+    const labelColor = side === 'white' ? colors.checker.white.label : colors.checker.black.label;
     elems.push(
       <text
         key="count"
@@ -102,7 +114,7 @@ function renderStack(index: PointIndex, count: number, side: 'white' | 'black'):
         dominantBaseline="middle"
         fontSize={14}
         fontWeight="bold"
-        fill={side === 'white' ? '#3a2a1a' : '#f5f0e0'}
+        fill={labelColor}
         pointerEvents="none"
       >
         {count}

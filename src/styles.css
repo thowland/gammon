@@ -1,0 +1,545 @@
+/**
+ * Global styles — Sprint 9.
+ *
+ * Owns the leather/felt page background, typography, side-panel
+ * layout, and the few CSS-driven animations referenced by the UI
+ * (dice tumble, turn-handoff glow, hit shake). Tied to the traditional
+ * theme via colour values; Phase 2 will source these from a CSS
+ * variable layer fed by the active theme module.
+ */
+
+:root {
+  /* Mirrors `themes/traditional.ts` `animationDurations`. The TS
+     module is the source of truth; these CSS variables exist purely
+     so global keyframes can reference durations without bridging. */
+  --gammon-anim-checker-slide: 150ms;
+  --gammon-anim-hit-to-bar: 250ms;
+  --gammon-anim-dice-tumble: 400ms;
+  --gammon-anim-turn-handoff: 500ms;
+
+  /* Page background gradient. */
+  --gammon-page-bg-start: #1f2c20;
+  --gammon-page-bg-end: #0d1410;
+
+  /* Font stacks (mirror themes/traditional.ts). */
+  --gammon-font-serif:
+    'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', 'Hoefler Text', Palatino, Georgia, serif;
+  --gammon-font-sans:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background:
+    radial-gradient(ellipse at center, var(--gammon-page-bg-start), var(--gammon-page-bg-end) 80%),
+    var(--gammon-page-bg-end);
+  color: #f0e6d2;
+  font-family: var(--gammon-font-sans);
+  font-size: 14px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow: hidden;
+}
+
+#root {
+  height: 100%;
+  width: 100%;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--gammon-font-serif);
+  letter-spacing: 0.01em;
+  margin: 0;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* ---------- Layout ----------------------------------------------- */
+
+/*
+ * Landscape primary (PRD §3.8): board on the left, side panel on the
+ * right. We use CSS Grid with an aspect-ratio constrained board column
+ * so the SVG always preserves its 3:2 ratio. The side panel grows /
+ * shrinks to fill the remainder.
+ *
+ * The whole shell is contained in a `gammon-stage` whose `aspect-ratio`
+ * is the design ratio (16:9-ish — board 3:2 + side panel ~280 px). On
+ * portrait displays we letterbox: the stage stays at its design ratio,
+ * scaled to fit, with black bars above and below.
+ */
+
+.app {
+  display: grid;
+  /* The stage is a fixed-aspect-ratio canvas centred in the viewport. */
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  /* Letterbox container — colour matches the page background so the
+     bars look intentional rather than empty. */
+  background: transparent;
+  padding: 0;
+}
+
+.gammon-stage {
+  /* Design ratio: board (900x600 = 3:2) + side panel (~340 px) +
+     header padding ~ 1240 x 700 → 1240/700 ≈ 1.77. Use 16:9. */
+  --stage-aspect-w: 16;
+  --stage-aspect-h: 9;
+  width: 100%;
+  height: 100%;
+  /* Centre and letterbox. */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gammon-stage-inner {
+  /* Honour the design aspect ratio; pick the smaller dimension.
+     `calc(A / B * C)` is left-associative, so we have to spell out
+     `100vh * (W/H)` and `100vw * (H/W)` in their multiply form. */
+  width: min(100vw, calc(100vh * var(--stage-aspect-w) / var(--stage-aspect-h)));
+  height: min(100vh, calc(100vw * var(--stage-aspect-h) / var(--stage-aspect-w)));
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(220px, 1fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    'header  header'
+    'board   side';
+  gap: 10px;
+  padding: 12px;
+  /* Subtle inner shadow tying the stage to the leather background. */
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.25) 100%);
+}
+
+.gammon-heading {
+  grid-area: header;
+}
+
+.gammon-side {
+  grid-area: side;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 8px;
+  min-height: 0;
+}
+
+.gammon-board-area {
+  grid-area: board;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+}
+
+.gammon-board-area svg {
+  /* The SVG carries `viewBox="0 0 900 600"` so its intrinsic aspect
+     ratio is 3:2. We clamp by both width and height so the SVG never
+     overflows its grid cell, then let `width: 100%` / `height: 100%`
+     fight it out — whichever is the binding dimension wins. The SVG
+     scales uniformly thanks to `preserveAspectRatio` (default). */
+  max-width: 100%;
+  max-height: 100%;
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.6));
+  border-radius: 6px;
+}
+
+.gammon-sidetop {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gammon-sidemid {
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+}
+
+.gammon-sidebot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* App heading — small, framed, off to the corner. */
+.gammon-heading {
+  font-size: 18px;
+  font-family: var(--gammon-font-serif);
+  font-weight: 600;
+  color: #d8c5a0;
+  text-align: center;
+  letter-spacing: 0.04em;
+  padding: 4px 8px;
+  border-bottom: 1px solid rgba(216, 197, 160, 0.25);
+}
+
+/* ---------- Side-panel surfaces (scoreboard, controls, log) ------- */
+
+.scoreboard,
+.pip-count,
+.controls,
+.move-log {
+  background: linear-gradient(180deg, rgba(40, 30, 18, 0.7), rgba(20, 14, 8, 0.7));
+  border: 1px solid rgba(216, 197, 160, 0.22);
+  border-radius: 6px;
+  padding: 8px 10px;
+  color: #f0e6d2;
+}
+
+.scoreboard {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  font-family: var(--gammon-font-serif);
+}
+
+.scoreboard-target {
+  font-weight: 600;
+  color: #f4d35e;
+}
+
+.pip-count {
+  display: flex;
+  gap: 12px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.controls button,
+.controls select {
+  background: linear-gradient(180deg, #d4af75, #a07a3e);
+  color: #1a1208;
+  border: 1px solid #5a3a18;
+  border-radius: 4px;
+  padding: 5px 10px;
+  font-family: var(--gammon-font-sans);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.controls button:hover:not(:disabled) {
+  background: linear-gradient(180deg, #e8c388, #b58a48);
+}
+
+.controls button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.controls button[aria-pressed='true'] {
+  background: linear-gradient(180deg, #f4d35e, #c8a032);
+  border-color: #5a4018;
+}
+
+.controls label {
+  font-size: 12px;
+  color: #d8c5a0;
+}
+
+.controls .side-to-move,
+.controls .ai-thinking,
+.controls .danced-notice {
+  font-size: 12px;
+  color: #d8c5a0;
+}
+
+.controls .ai-thinking:not(:empty) {
+  color: #f4d35e;
+  font-style: italic;
+}
+
+.controls .danced-notice {
+  color: #ffaa88;
+  font-style: italic;
+}
+
+/* Move log fills the remaining column height and scrolls. */
+.move-log {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.move-log-heading {
+  font-size: 14px;
+  font-family: var(--gammon-font-serif);
+  margin-bottom: 6px;
+  color: #d8c5a0;
+}
+
+.move-log-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+
+.move-log-entry {
+  padding: 2px 0;
+  border-bottom: 1px solid rgba(216, 197, 160, 0.08);
+}
+
+.move-log-turn {
+  color: #b8a880;
+  display: inline-block;
+  width: 24px;
+}
+
+.move-log-empty {
+  color: #998060;
+  font-style: italic;
+  font-size: 12px;
+}
+
+/* ---------- Modal dialogs ---------------------------------------- */
+
+.settings-panel-backdrop,
+.rules-help-backdrop,
+.resign-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+.settings-panel,
+.rules-help,
+.resign-dialog {
+  background: linear-gradient(180deg, #2a1d10, #1a1208);
+  border: 1px solid rgba(216, 197, 160, 0.35);
+  border-radius: 8px;
+  padding: 16px 20px;
+  color: #f0e6d2;
+  max-width: 600px;
+  max-height: 80vh;
+  overflow-y: auto;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.7);
+}
+
+.settings-panel h2,
+.rules-help h2 {
+  font-family: var(--gammon-font-serif);
+  font-size: 20px;
+  margin-bottom: 12px;
+  color: #f4d35e;
+}
+
+.settings-section h3,
+.rules-help h3 {
+  font-family: var(--gammon-font-serif);
+  font-size: 16px;
+  margin-top: 12px;
+  margin-bottom: 6px;
+  color: #d8c5a0;
+}
+
+.settings-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 0;
+  gap: 12px;
+}
+
+.settings-readonly {
+  color: #b8a880;
+  font-style: italic;
+}
+
+.settings-note {
+  font-size: 11px;
+  color: #998060;
+  font-style: italic;
+}
+
+.settings-stats-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.settings-stats-list li {
+  padding: 4px 0;
+}
+
+.settings-header,
+.rules-help-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.settings-panel button,
+.rules-help button,
+.resign-dialog button {
+  background: linear-gradient(180deg, #d4af75, #a07a3e);
+  color: #1a1208;
+  border: 1px solid #5a3a18;
+  border-radius: 4px;
+  padding: 6px 12px;
+  font-family: var(--gammon-font-sans);
+  font-weight: 500;
+}
+
+.resign-dialog-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+  justify-content: flex-end;
+}
+
+/* Game-over panel — overlay at the centre. */
+.game-over-panel {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: linear-gradient(180deg, #2a1d10, #1a1208);
+  border: 2px solid #f4d35e;
+  border-radius: 8px;
+  padding: 20px 30px;
+  color: #f0e6d2;
+  z-index: 50;
+  text-align: center;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.7);
+}
+
+.game-over-headline {
+  font-family: var(--gammon-font-serif);
+  font-size: 22px;
+  color: #f4d35e;
+  margin: 0 0 8px;
+}
+
+.game-over-detail {
+  margin: 4px 0;
+  color: #d8c5a0;
+}
+
+.game-over-panel button {
+  margin-top: 12px;
+  background: linear-gradient(180deg, #d4af75, #a07a3e);
+  color: #1a1208;
+  border: 1px solid #5a3a18;
+  border-radius: 4px;
+  padding: 6px 16px;
+  font-weight: 500;
+}
+
+/* ---------- Animations ------------------------------------------- */
+
+/*
+ * Checker slide. Each `<g>` containing a checker stack is positioned
+ * via `transform`. When the stack moves (e.g. its checker count
+ * changes), CSS interpolates the translation. The component sets a
+ * `transform` attribute via inline style; the transition takes care of
+ * smoothing.
+ */
+.gammon-checker {
+  transition:
+    transform var(--gammon-anim-checker-slide) ease-out,
+    opacity var(--gammon-anim-checker-slide) ease-out;
+}
+
+/* Hit-to-bar checkers travel slightly slower and with an arc. */
+.gammon-checker[data-hit-to-bar='true'] {
+  transition: transform var(--gammon-anim-hit-to-bar) cubic-bezier(0.5, 0.05, 0.6, 1.2);
+}
+
+/*
+ * Dice tumble — runs once when the dice freshly appear. We set the
+ * animation on the `<g>` wrapping a die when its data-die-value
+ * transitions from empty -> a value (handled in DiceTray via the
+ * `key` prop forcing a remount on each roll).
+ */
+@keyframes gammon-dice-tumble {
+  0% {
+    transform: rotate(-25deg) scale(0.85);
+    opacity: 0.4;
+  }
+  40% {
+    transform: rotate(20deg) scale(1.05);
+    opacity: 1;
+  }
+  70% {
+    transform: rotate(-8deg) scale(1);
+  }
+  100% {
+    transform: rotate(0) scale(1);
+  }
+}
+
+.gammon-die.tumbling {
+  /* `transform-box: fill-box` makes rotation pivot around the die's
+     own centre rather than the SVG origin. Required for the keyframe
+     to look correct on an SVG element. */
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: gammon-dice-tumble var(--gammon-anim-dice-tumble) ease-out;
+}
+
+/* Turn handoff — soft pulse on the active side's tray. */
+@keyframes gammon-turn-glow {
+  0% {
+    filter: drop-shadow(0 0 0 transparent);
+  }
+  50% {
+    filter: drop-shadow(0 0 12px var(--gammon-glow-color, #a8d8a8));
+  }
+  100% {
+    filter: drop-shadow(0 0 0 transparent);
+  }
+}
+
+.gammon-turn-glow {
+  animation: gammon-turn-glow var(--gammon-anim-turn-handoff) ease-in-out;
+}
+
+/* ---------- Reduced motion ---------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .gammon-checker,
+  .gammon-die.tumbling,
+  .gammon-turn-glow {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ---------- Portrait letterbox handled by .gammon-stage above ----- */

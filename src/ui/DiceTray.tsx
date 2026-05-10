@@ -1,5 +1,7 @@
-import type { ReactElement } from 'react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
 import type { Dice, DieValue } from '../dice/dice';
+import { FILTER_IDS, GRADIENT_IDS } from '../themes';
+import { traditionalColors as colors } from '../themes/traditional';
 import { BAR_WIDTH, BOARD_HEIGHT, OFF_TRAY_WIDTH, POINT_WIDTH } from './layout';
 
 export interface DiceTrayProps {
@@ -15,15 +17,16 @@ export interface DiceTrayProps {
 }
 
 /**
- * Dice display, drawn next to the bar so it sits in the centre of the
- * board. Renders a placeholder pair of empty squares before the first
- * roll.
+ * Dice display, drawn near the centre of the board.
  *
- * Sprint 8 adds a faded "previous roll" sibling — the dice the prior
- * side just rolled — visible only while the active side has not yet
- * rolled. Once the active side rolls, the previous-dice display
- * disappears so the prominent dice are unambiguously the current
- * roll.
+ * Sprint 9 visual:
+ *   - dice render with a subtle vertical gradient and a soft drop
+ *     shadow (SVG filter), so they sit on the surface rather than
+ *     floating;
+ *   - on a fresh roll, the dice play a brief tumble animation
+ *     (~400ms) before settling — implemented via a CSS keyframe on
+ *     a `tumbling` class flagged for the duration of the animation,
+ *     keyed off transitions of `dice` from null → value.
  */
 export function DiceTray({ dice, previousDice = null }: DiceTrayProps): ReactElement {
   // Anchor near the centre of the playing field, just inside the bar.
@@ -35,6 +38,21 @@ export function DiceTray({ dice, previousDice = null }: DiceTrayProps): ReactEle
   // Previous dice render below the main pair, smaller and faded.
   const prevSize = 24;
   const prevY = cy + size / 2 + 12;
+
+  // Tumble animation flag. We trigger a tumble each time `dice`
+  // transitions from null to a value (i.e. a fresh roll). The flag
+  // auto-clears after the animation duration.
+  const [tumbleKey, setTumbleKey] = useState(0);
+  const prevDiceRef = useRef<Dice | null>(dice);
+  useEffect(() => {
+    const wasNull = prevDiceRef.current === null;
+    const isNow = dice !== null;
+    if (wasNull && isNow) {
+      setTumbleKey((k) => k + 1);
+    }
+    prevDiceRef.current = dice;
+  }, [dice]);
+
   return (
     <g data-testid="dice-tray">
       <Die
@@ -43,8 +61,16 @@ export function DiceTray({ dice, previousDice = null }: DiceTrayProps): ReactEle
         size={size}
         value={dice?.d1 ?? null}
         testId="die-1"
+        tumbleKey={tumbleKey}
       />
-      <Die x={cx + gap / 2} y={cy - size / 2} size={size} value={dice?.d2 ?? null} testId="die-2" />
+      <Die
+        x={cx + gap / 2}
+        y={cy - size / 2}
+        size={size}
+        value={dice?.d2 ?? null}
+        testId="die-2"
+        tumbleKey={tumbleKey}
+      />
       {showPrevious && previousDice ? (
         <g className="previous-dice" data-testid="previous-dice" opacity={0.5} pointerEvents="none">
           <Die
@@ -53,6 +79,7 @@ export function DiceTray({ dice, previousDice = null }: DiceTrayProps): ReactEle
             size={prevSize}
             value={previousDice.d1}
             testId="previous-die-1"
+            tumbleKey={0}
           />
           <Die
             x={cx + gap / 2}
@@ -60,6 +87,7 @@ export function DiceTray({ dice, previousDice = null }: DiceTrayProps): ReactEle
             size={prevSize}
             value={previousDice.d2}
             testId="previous-die-2"
+            tumbleKey={0}
           />
         </g>
       ) : null}
@@ -73,20 +101,32 @@ interface DieProps {
   readonly size: number;
   readonly value: DieValue | null;
   readonly testId: string;
+  readonly tumbleKey: number;
 }
 
-function Die({ x, y, size, value, testId }: DieProps): ReactElement {
+function Die({ x, y, size, value, testId, tumbleKey }: DieProps): ReactElement {
+  // The `key` prop forces a remount on each fresh tumble, restarting
+  // the CSS animation. We only attach the tumbling class when the die
+  // has a value (an empty placeholder shouldn't tumble).
+  const tumble = value !== null && tumbleKey > 0;
   return (
-    <g data-testid={testId} data-die-value={value ?? ''}>
+    <g
+      key={`${testId}-${tumbleKey}`}
+      className={tumble ? 'gammon-die tumbling' : 'gammon-die'}
+      data-testid={testId}
+      data-die-value={value ?? ''}
+      filter={value !== null ? `url(#${FILTER_IDS.diceShadow})` : undefined}
+    >
       <rect
         x={x}
         y={y}
         width={size}
         height={size}
-        rx={4}
-        fill="#fff"
-        stroke="#222"
-        strokeWidth={1.5}
+        rx={5}
+        ry={5}
+        fill={`url(#${GRADIENT_IDS.dice})`}
+        stroke={colors.dice.border}
+        strokeWidth={1}
       />
       {value === null ? (
         <text
@@ -141,11 +181,11 @@ const PIP_LAYOUT: Record<DieValue, ReadonlyArray<readonly [number, number]>> = {
 };
 
 function renderPips(x: number, y: number, size: number, value: DieValue): ReactElement {
-  const r = Math.max(2, Math.floor(size / 12));
+  const r = Math.max(2, Math.floor(size / 11));
   return (
     <g pointerEvents="none">
       {PIP_LAYOUT[value].map(([fx, fy], i) => (
-        <circle key={i} cx={x + fx * size} cy={y + fy * size} r={r} fill="#222" />
+        <circle key={i} cx={x + fx * size} cy={y + fy * size} r={r} fill={colors.dice.pip} />
       ))}
     </g>
   );

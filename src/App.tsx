@@ -65,19 +65,38 @@ function AppShell(): ReactElement {
 
   return (
     <main className="app">
-      <h1>Gammon</h1>
-      <Scoreboard />
-      <PipCount />
-      <Controls
-        showMoves={showMoves}
-        onToggleShowMoves={toggleShowMoves}
-        onOpenSettings={openSettings}
-        onOpenHelp={openHelp}
-        onResign={openResign}
-      />
-      <div className="board-and-log">
-        <Board showMoves={showMoves} />
-        <MoveLog />
+      {/*
+        Sprint 9 layout: a single fixed-aspect "stage" that fills the
+        viewport and gracefully letterboxes on portrait. Inside the
+        stage, a 2-column grid puts the SVG board on the left (taking
+        ~3/4 of the width) and the side panel (scoreboard, pip count,
+        move log, controls) on the right. PRD §3.8.
+      */}
+      <div className="gammon-stage">
+        <div className="gammon-stage-inner">
+          <h1 className="gammon-heading">Gammon</h1>
+          <div className="gammon-board-area">
+            <Board showMoves={showMoves} />
+          </div>
+          <div className="gammon-side">
+            <div className="gammon-sidetop">
+              <Scoreboard />
+              <PipCount />
+            </div>
+            <div className="gammon-sidemid">
+              <MoveLog />
+            </div>
+            <div className="gammon-sidebot">
+              <Controls
+                showMoves={showMoves}
+                onToggleShowMoves={toggleShowMoves}
+                onOpenSettings={openSettings}
+                onOpenHelp={openHelp}
+                onResign={openResign}
+              />
+            </div>
+          </div>
+        </div>
       </div>
       <GameOverPanel />
       <SettingsPanel open={settingsOpen} onClose={closeSettings} />
