@@ -1,7 +1,8 @@
-import type { ReactElement } from 'react';
+import { useRef, type ReactElement } from 'react';
 import type { GameResult, GameResultType } from '../rules/win';
 import { isMatchOver, matchWinner } from '../rules/match';
 import { useGameDispatch, useGameState } from './GameProvider';
+import { useFocusTrap } from './useFocusTrap';
 
 /**
  * Game-over / match-over panel.
@@ -23,7 +24,12 @@ import { useGameDispatch, useGameState } from './GameProvider';
 export function GameOverPanel(): ReactElement | null {
   const state = useGameState();
   const dispatch = useGameDispatch();
+  const dialogRef = useRef<HTMLDivElement>(null);
   const result = state.gameResult;
+  // Sprint 10: trap focus inside the panel while a result is showing,
+  // so keyboard users can immediately Tab to the New Game button. The
+  // hook is a no-op when `result === null`.
+  useFocusTrap(dialogRef, result !== null);
   if (result === null) return null;
 
   const matchOver = isMatchOver(state.match);
@@ -35,6 +41,7 @@ export function GameOverPanel(): ReactElement | null {
     const { score, target } = state.match;
     return (
       <div
+        ref={dialogRef}
         className="game-over-panel match-over"
         role="dialog"
         aria-label="Match over"
@@ -68,6 +75,7 @@ export function GameOverPanel(): ReactElement | null {
   const { score, target } = state.match;
   return (
     <div
+      ref={dialogRef}
       className="game-over-panel game-continues"
       role="dialog"
       aria-label="Game over"

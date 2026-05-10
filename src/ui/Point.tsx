@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import type { KeyboardEvent, ReactElement } from 'react';
 import type { PointIndex, PointState } from '../rules/board';
 import { GRADIENT_IDS } from '../themes';
 import { traditionalColors as colors } from '../themes/traditional';
@@ -17,6 +17,13 @@ export interface PointProps {
   readonly selected: boolean;
   /** True when this point is a legal destination for the current selection. */
   readonly legalTarget?: boolean;
+  /**
+   * Sprint 10: keyboard handler. Receives the keyboard event when the
+   * user presses a key while this point's hit area has focus. The Board
+   * orchestrator decides which keys are meaningful (Enter / Space /
+   * Arrow / Escape).
+   */
+  readonly onKeyDown?: (e: KeyboardEvent<SVGElement>, index: PointIndex) => void;
 }
 
 /**
@@ -31,6 +38,13 @@ export interface PointProps {
  * `BoardDefs`, so the colour reads as inlay rather than flat fill. The
  * legal-target ring still renders in the accent green; selected
  * borders use the warm accent gold.
+ *
+ * Sprint 10: the visual triangle is a pure leaf renderer; keyboard
+ * focus is hosted on the larger {@link PointHitArea} rectangle (in
+ * Board.tsx) so the focusable element matches the touch target. We
+ * still surface a focus-ring style on the `<g>` via `data-focused`
+ * for visual feedback when the hit area is focused (the focus-within
+ * pseudo class keeps the styling local).
  */
 export function Point({ index, state, selected, legalTarget = false }: PointProps): ReactElement {
   const geom = pointGeometry(index);

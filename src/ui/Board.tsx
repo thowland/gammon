@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type KeyboardEvent,
   type PointerEvent,
   type ReactElement,
 } from 'react';
@@ -82,6 +83,23 @@ export interface BoardProps {
  *
  * **Pointer events only.** No `dragstart`/`dragover`/`drop` — those are
  * broken on iOS Safari per CLAUDE.md invariant 4.
+ *
+ * **Keyboard navigation (Sprint 10).** Implemented as a *separate* input
+ * modality (CLAUDE.md invariant 4 keeps pointer and keyboard plumbing
+ * apart). Each interactive position (24 points + bar + off) is a
+ * focusable rectangular hit area with `tabIndex={0}` and an explicit
+ * `aria-label` describing the point and its contents. The Tab/Shift-Tab
+ * order is descending point numbers (24 → 1), then bar, then off-tray
+ * — the natural reading order for a player surveying the board from
+ * their starting points outward — followed by the action buttons in
+ * the side panel (`Controls.tsx`). See ADR-0012.
+ *
+ * Key bindings:
+ *   - Enter / Space — select the focused position (same as a tap).
+ *   - Escape — cancel the current selection.
+ *   - Arrow Left / Right — move focus between positions within a row.
+ *   - Arrow Up / Down — move focus between top and bottom rows
+ *     (mirroring across the board's vertical centre).
  */
 export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
   const state = useGameState();
@@ -281,6 +299,60 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
     prevSideRef.current = state.sideToMove;
   }, [state.sideToMove]);
 
+  // ------------------------------------------------------------------
+  // Keyboard navigation — Sprint 10.
+  //
+  // Each interactive position in the SVG hosts a focusable
+  // `<rect tabIndex={0}>` (see PointHitArea below, plus the bar and
+  // off-tray hit areas declared inline). Key handling delegates here
+  // via the rect's onKeyDown.
+  // ------------------------------------------------------------------
+  const focusPosition = useCallback((pos: Position): void => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    // Each focusable hit area carries `data-focus-position={pos}`.
+    const target = svg.querySelector<SVGElement>(`[data-focus-position="${String(pos)}"]`);
+    if (target && typeof target.focus === 'function') {
+      target.focus();
+    }
+  }, []);
+
+  const handlePositionKeyDown = useCallback(
+    (e: KeyboardEvent<SVGElement>, pos: Position): void => {
+      if (state.sideToMove !== state.humanSide || state.gameResult !== null) return;
+      switch (e.key) {
+        case 'Enter':
+        case ' ': {
+          e.preventDefault();
+          const currentSelection = selectionRef.current;
+          if (currentSelection !== null && currentSelection !== pos) {
+            dispatch({ type: 'MoveChecker', from: currentSelection, to: pos });
+          } else {
+            dispatch({ type: 'SelectSource', position: pos });
+          }
+          return;
+        }
+        case 'Escape': {
+          e.preventDefault();
+          dispatch({ type: 'ClearSelection' });
+          return;
+        }
+        case 'ArrowLeft':
+        case 'ArrowRight':
+        case 'ArrowUp':
+        case 'ArrowDown': {
+          e.preventDefault();
+          const next = neighborPosition(pos, e.key);
+          if (next !== null) focusPosition(next);
+          return;
+        }
+        default:
+          return;
+      }
+    },
+    [dispatch, focusPosition, state.gameResult, state.humanSide, state.sideToMove]
+  );
+
   return (
     <svg
       ref={svgRef}
@@ -408,13 +480,49 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
         <Checker cx={drag.cursorX} cy={drag.cursorY} side={ghostSide} ghost />
       ) : null}
 
-      {/* Generous square hit areas overlaying narrow point triangles so
-          touch-sized fingers can land moves. Drawn last (above triangles
-          but pointer-events-only — no fill so they don't visually obscure). */}
+      {/*
+        Generous square hit areas overlaying narrow point triangles so
+        touch-sized fingers can land moves. Drawn last (above triangles
+        but pointer-events-only — no fill so they don't visually
+        obscure). Each hit area is also the keyboard-focusable element
+        (Sprint 10) carrying `tabIndex`, `role="button"`, an explicit
+        `aria-label`, and an `onKeyDown` handler delegating to the
+        Board.
+
+        Tab order: descending point numbers (24 → 1) — see ADR-0012.
+        We render in reverse to keep the natural DOM-order Tab sequence.
+      */}
       {Array.from({ length: 24 }, (_, i) => {
-        const idx = (i + 1) as PointIndex;
-        return <PointHitArea key={`hit-${idx}`} index={idx} legalTarget={legalTargets.has(idx)} />;
+        const idx = (24 - i) as PointIndex;
+        const point = state.board.points[idx]!;
+        return (
+          <PointHitArea
+            key={`hit-${idx}`}
+            index={idx}
+            legalTarget={legalTargets.has(idx)}
+            point={point}
+            selected={state.selection === idx}
+            onKeyDown={handlePositionKeyDown}
+          />
+        );
       })}
+
+      {/* Bar focusable hit area — comes after the points in tab order. */}
+      <BarHitArea
+        bar={state.board.bar}
+        selected={state.selection === 'bar'}
+        legalTarget={legalTargets.has('bar')}
+        onKeyDown={handlePositionKeyDown}
+      />
+
+      {/* Off-tray focusable hit area — comes after the bar. */}
+      <OffHitArea
+        off={state.board.off}
+        humanSide={state.humanSide}
+        selected={state.selection === 'off'}
+        legalTarget={legalTargets.has('off')}
+        onKeyDown={handlePositionKeyDown}
+      />
 
       {/* Visible CHECKER_RADIUS reference for layout asserts in tests */}
       <desc>checker-radius:{CHECKER_RADIUS}</desc>
@@ -425,6 +533,9 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
 interface PointHitAreaProps {
   readonly index: PointIndex;
   readonly legalTarget: boolean;
+  readonly point: { count: number; side: 'white' | 'black' | null };
+  readonly selected: boolean;
+  readonly onKeyDown: (e: KeyboardEvent<SVGElement>, index: PointIndex) => void;
 }
 
 /**
@@ -435,8 +546,20 @@ interface PointHitAreaProps {
  *
  * Sprint 3 surfaces the legal-target state via `data-legal-target`
  * for tests; the visual highlight lives on the underlying `Point`.
+ *
+ * Sprint 10: also serves as the keyboard-focusable element for the
+ * point. `tabIndex={0}`, `role="button"`, an `aria-label` describing
+ * the point's contents, and a delegated `onKeyDown`. The rect is the
+ * full POINT_WIDTH × POINT_HEIGHT box (≥ 60×280 px in viewBox units)
+ * — comfortably exceeds the 44 px touch-target minimum.
  */
-function PointHitArea({ index, legalTarget }: PointHitAreaProps): ReactElement {
+function PointHitArea({
+  index,
+  legalTarget,
+  point,
+  selected,
+  onKeyDown,
+}: PointHitAreaProps): ReactElement {
   const isTop = index >= 13;
   const col =
     index >= 1 && index <= 6
@@ -454,9 +577,205 @@ function PointHitArea({ index, legalTarget }: PointHitAreaProps): ReactElement {
       height={POINT_HEIGHT}
       fill="transparent"
       data-position={index}
+      data-focus-position={index}
       data-testid={`hit-${index}`}
       data-legal-target={legalTarget ? 'true' : 'false'}
       pointerEvents="all"
+      tabIndex={0}
+      role="button"
+      aria-label={pointAriaLabel(index, point, selected, legalTarget)}
+      aria-pressed={selected}
+      onKeyDown={(e) => onKeyDown(e, index)}
+      className="gammon-point-hit"
     />
   );
+}
+
+interface BarHitAreaProps {
+  readonly bar: { white: number; black: number };
+  readonly selected: boolean;
+  readonly legalTarget: boolean;
+  readonly onKeyDown: (e: KeyboardEvent<SVGElement>, pos: Position) => void;
+}
+
+/**
+ * Invisible focusable hit-area rectangle for the bar. The `Bar`
+ * component already renders the visible bar surface and stacked
+ * checkers; this rect on top is what receives keyboard focus and
+ * pointer events for tab-order purposes.
+ */
+function BarHitArea({ bar, selected, legalTarget, onKeyDown }: BarHitAreaProps): ReactElement {
+  const x = OFF_TRAY_WIDTH + 6 * POINT_WIDTH;
+  const y = TOP_MARGIN;
+  const width = BAR_WIDTH;
+  const height = BOARD_HEIGHT - TOP_MARGIN * 2;
+  return (
+    <rect
+      x={x}
+      y={y}
+      width={width}
+      height={height}
+      fill="transparent"
+      data-position="bar"
+      data-focus-position="bar"
+      data-testid="hit-bar"
+      data-legal-target={legalTarget ? 'true' : 'false'}
+      pointerEvents="all"
+      tabIndex={0}
+      role="button"
+      aria-label={`Bar: ${bar.white} white, ${bar.black} black${selected ? ' (selected)' : ''}`}
+      aria-pressed={selected}
+      onKeyDown={(e) => onKeyDown(e, 'bar')}
+      className="gammon-point-hit"
+    />
+  );
+}
+
+interface OffHitAreaProps {
+  readonly off: { white: number; black: number };
+  readonly humanSide: 'white' | 'black';
+  readonly selected: boolean;
+  readonly legalTarget: boolean;
+  readonly onKeyDown: (e: KeyboardEvent<SVGElement>, pos: Position) => void;
+}
+
+/**
+ * Focusable hit-area rectangle for the human's off-tray. We focus the
+ * human's off-tray (the AI's tray is irrelevant from a keyboard-input
+ * perspective — the human can never bear off into the AI's tray).
+ */
+function OffHitArea({
+  off,
+  humanSide,
+  selected,
+  legalTarget,
+  onKeyDown,
+}: OffHitAreaProps): ReactElement {
+  // White's tray is on the right of the playing field; black's on the
+  // left. The hit area covers the human's tray — the same one the
+  // pointer-event router already targets via `data-position="off"`.
+  const x = humanSide === 'white' ? BOARD_WIDTH - OFF_TRAY_WIDTH : 0;
+  const y = TOP_MARGIN;
+  const width = OFF_TRAY_WIDTH;
+  const height = BOARD_HEIGHT - TOP_MARGIN * 2;
+  const myOff = off[humanSide];
+  return (
+    <rect
+      x={x}
+      y={y}
+      width={width}
+      height={height}
+      fill="transparent"
+      data-position="off"
+      data-focus-position="off"
+      data-testid="hit-off"
+      data-legal-target={legalTarget ? 'true' : 'false'}
+      pointerEvents="all"
+      tabIndex={0}
+      role="button"
+      aria-label={`Bear-off tray: ${myOff} of 15 borne off${selected ? ' (selected)' : ''}`}
+      aria-pressed={selected}
+      onKeyDown={(e) => onKeyDown(e, 'off')}
+      className="gammon-point-hit"
+    />
+  );
+}
+
+function pointAriaLabel(
+  index: PointIndex,
+  point: { count: number; side: 'white' | 'black' | null },
+  selected: boolean,
+  legalTarget: boolean
+): string {
+  const occupancy =
+    point.count === 0
+      ? 'empty'
+      : `${point.count} ${point.side} checker${point.count === 1 ? '' : 's'}`;
+  const tags: string[] = [];
+  if (selected) tags.push('selected');
+  if (legalTarget) tags.push('legal target');
+  const tail = tags.length > 0 ? ` (${tags.join(', ')})` : '';
+  return `Point ${index}: ${occupancy}${tail}`;
+}
+
+/**
+ * Compute the next position to focus given an arrow key press. The
+ * 24 points are arranged in two rows of 12 — top row 13..24 left-to-
+ * right and bottom row 12..1 also left-to-right (i.e., bottom row
+ * descends as you read left-to-right because point 1 sits at the
+ * bottom-right). Bar sits in the middle vertically; off-tray sits
+ * outside the right edge for white (or left edge for black).
+ *
+ * Behaviour:
+ *   - ArrowLeft / ArrowRight — move along the row.
+ *   - ArrowUp / ArrowDown — flip across the centre to the mirror
+ *     point in the opposite row.
+ *   - From the bar — Up enters the top row at point 18, Down enters
+ *     the bottom row at point 7 (the mid-row positions adjacent to
+ *     the bar). Left/right step into the nearest point on either
+ *     side of the bar.
+ *
+ * Off-tray and bar edge cases stop at themselves rather than wrap.
+ */
+function neighborPosition(pos: Position, key: string): Position | null {
+  if (pos === 'off') {
+    // From the off tray, pressing left moves to point 1 (or 24 for
+    // black; we mirror by treating the same direction concept as
+    // "go inward from the human side"). We don't have humanSide here
+    // — keep behaviour symmetric and just return null on left/right.
+    if (key === 'ArrowUp' || key === 'ArrowDown') return 'bar';
+    return null;
+  }
+  if (pos === 'bar') {
+    if (key === 'ArrowUp') return 18 as PointIndex;
+    if (key === 'ArrowDown') return 7 as PointIndex;
+    if (key === 'ArrowLeft') return 12 as PointIndex; // bottom-row left-of-bar
+    if (key === 'ArrowRight') return 6 as PointIndex; // bottom-row right-of-bar
+    return null;
+  }
+  // pos is a PointIndex 1..24. Map to (row, col).
+  const isTopRow = pos >= 13;
+  // Column 0..11 left-to-right within the row.
+  let col: number;
+  if (pos >= 1 && pos <= 6)
+    col = 11 - (pos - 1); // n=1 -> col 11
+  else if (pos >= 7 && pos <= 12)
+    col = 11 - (pos - 1); // n=12 -> col 0
+  else if (pos >= 13 && pos <= 18)
+    col = pos - 13; // n=13 -> col 0
+  else col = pos - 13; // n=24 -> col 11
+
+  const indexFor = (top: boolean, c: number): PointIndex | null => {
+    if (c < 0 || c > 11) return null;
+    if (top) {
+      // Top row left-to-right: 13..24
+      return (13 + c) as PointIndex;
+    }
+    // Bottom row left-to-right: 12 11 10 9 8 7 | 6 5 4 3 2 1
+    if (c <= 5) return (12 - c) as PointIndex;
+    return (12 - c) as PointIndex; // 12-6=6, 12-11=1 — covers the right half too
+  };
+
+  switch (key) {
+    case 'ArrowLeft': {
+      if (col === 0) return null;
+      return indexFor(isTopRow, col - 1);
+    }
+    case 'ArrowRight': {
+      // Crossing the bar: col 5 -> bar -> col 6.
+      if (col === 5) return 'bar';
+      if (col === 11) return null;
+      return indexFor(isTopRow, col + 1);
+    }
+    case 'ArrowUp': {
+      if (isTopRow) return null;
+      return indexFor(true, col);
+    }
+    case 'ArrowDown': {
+      if (!isTopRow) return null;
+      return indexFor(false, col);
+    }
+    default:
+      return null;
+  }
 }

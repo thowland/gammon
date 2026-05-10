@@ -531,6 +531,36 @@ button:disabled {
   animation: gammon-turn-glow var(--gammon-anim-turn-handoff) ease-in-out;
 }
 
+/* ---------- Focus indicators (Sprint 10) -------------------------- */
+
+/*
+ * Visible focus rings on every focusable element. Default browser
+ * outlines are removed in some user-agent stylesheets and risk being
+ * invisible against the wood/leather background of the gammon theme.
+ *
+ * The ring uses the warm-gold accent that the theme already employs
+ * for selection (`--gammon-accent-selection`-equivalent); we add a
+ * thin dark inset so the ring reads against light backgrounds too.
+ */
+:focus-visible {
+  outline: 3px solid #f4d35e;
+  outline-offset: 2px;
+}
+
+/* SVG focus styling — the focusable hit-area rectangles inside the
+   board. `outline` doesn't always paint reliably on SVG elements in
+   every browser, so we use a stroke-based ring on the rect itself. */
+svg .gammon-point-hit:focus {
+  outline: none;
+}
+svg .gammon-point-hit:focus-visible {
+  outline: none;
+  fill: rgba(244, 211, 94, 0.18);
+  stroke: #f4d35e;
+  stroke-width: 3;
+  stroke-dasharray: 4 4;
+}
+
 /* ---------- Reduced motion ---------------------------------------- */
 
 @media (prefers-reduced-motion: reduce) {

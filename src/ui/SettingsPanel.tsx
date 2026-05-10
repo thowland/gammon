@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactElement } from 'react';
 import { ALL_STRATEGY_IDS } from '../ai';
 import type { AIStrategyId } from '../ai/strategy';
 import { useGameDispatch, useGameState } from './GameProvider';
+import { useFocusTrap } from './useFocusTrap';
 
 /** Match-length options matching the Sprint 7 selector. */
 const MATCH_LENGTH_OPTIONS: readonly number[] = [1, 3, 5, 7, 9, 11];
@@ -46,6 +47,9 @@ export function SettingsPanel({ open, onClose }: SettingsPanelProps): ReactEleme
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
+
+  // Sprint 10: trap focus inside the dialog while it's open.
+  useFocusTrap(dialogRef, open);
 
   if (!open) return null;
 

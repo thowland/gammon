@@ -1,4 +1,5 @@
-import { useEffect, type ReactElement } from 'react';
+import { useEffect, useRef, type ReactElement } from 'react';
+import { useFocusTrap } from './useFocusTrap';
 
 export interface ResignDialogProps {
   /** True iff the dialog is visible. */
@@ -22,6 +23,8 @@ export function ResignDialog({
   onConfirm,
   onCancel,
 }: ResignDialogProps): ReactElement | null {
+  const dialogRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent): void => {
@@ -30,6 +33,9 @@ export function ResignDialog({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onCancel]);
+
+  // Sprint 10: trap focus inside the dialog while it's open.
+  useFocusTrap(dialogRef, open);
 
   if (!open) return null;
   return (
@@ -42,6 +48,7 @@ export function ResignDialog({
       }}
     >
       <div
+        ref={dialogRef}
         className="resign-dialog"
         role="dialog"
         aria-label="Confirm resign"
