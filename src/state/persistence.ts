@@ -90,5 +90,17 @@ function isPlainGameStateShape(v: unknown): v is GameState {
   if (!('lastTurnDanced' in o)) return false;
   // Sprint 5 (schema v3) adds `gameResult`. Same reasoning.
   if (!('gameResult' in o)) return false;
+  // Sprint 6 (schema v4) adds `humanSide`, `aiDifficulty`,
+  // `diceRemaining`, `turnSnapshots`.
+  if (o.humanSide !== 'white' && o.humanSide !== 'black') return false;
+  if (
+    o.aiDifficulty !== 'beginner' &&
+    o.aiDifficulty !== 'intermediate' &&
+    o.aiDifficulty !== 'expert'
+  ) {
+    return false;
+  }
+  if (!Array.isArray(o.diceRemaining)) return false;
+  if (!Array.isArray(o.turnSnapshots)) return false;
   return true;
 }

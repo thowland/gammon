@@ -11,6 +11,7 @@ import { GameProvider } from '../../src/ui/GameProvider';
 import { Board } from '../../src/ui/Board';
 import { initialGameState } from '../../src/state/game';
 import { seededRng } from '../../src/dice/rng';
+import { withRolledDice } from '../fixtures/state';
 import type { StorageLike } from '../../src/state/persistence';
 
 class MemoryStorage implements StorageLike {
@@ -28,9 +29,9 @@ class MemoryStorage implements StorageLike {
 
 function renderWithDice(d1: 1 | 2 | 3 | 4 | 5 | 6, d2: 1 | 2 | 3 | 4 | 5 | 6): void {
   const storage = new MemoryStorage();
-  const initial = { ...initialGameState(), dice: { d1, d2 } };
+  const initial = withRolledDice(d1, d2);
   render(
-    <GameProvider rng={seededRng(0)} storage={storage} initialState={initial}>
+    <GameProvider rng={seededRng(0)} storage={storage} initialState={initial} aiMoveDelayMs={0}>
       <Board />
     </GameProvider>
   );
@@ -153,15 +154,13 @@ describe('Board: bar-entry-only when on the bar', () => {
     const points = start.board.points.slice();
     const p24 = points[24]!;
     points[24] = { count: p24.count - 1, side: p24.side };
-    const initial = {
-      ...start,
-      dice: { d1: 1 as const, d2: 4 as const },
+    const initial = withRolledDice(1, 4, {
       board: {
         points,
         bar: { white: 1, black: 0 },
         off: start.board.off,
       },
-    };
+    });
     render(
       <GameProvider rng={seededRng(0)} storage={storage} initialState={initial}>
         <Board />

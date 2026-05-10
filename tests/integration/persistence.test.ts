@@ -8,6 +8,7 @@ import {
 } from '../../src/state/persistence';
 import { SCHEMA_VERSION, initialGameState, reduce } from '../../src/state/game';
 import { seededRng } from '../../src/dice/rng';
+import { withRolledDice } from '../fixtures/state';
 
 class FakeStorage implements StorageLike {
   private data = new Map<string, string>();
@@ -43,11 +44,7 @@ describe('state/persistence: save / load round-trip', () => {
 
   it('round-trips a state that has been mutated by the reducer', () => {
     const rng = seededRng(7);
-    let s = initialGameState();
-    s = reduce(s, { type: 'RollDice' }, rng);
-    // Pin dice to a value that makes 24->23 legal so this test is
-    // independent of the RNG schedule.
-    s = { ...s, dice: { d1: 1, d2: 4 } };
+    let s = withRolledDice(1, 4);
     s = reduce(s, { type: 'MoveChecker', from: 24, to: 23 }, rng);
     saveGame(s, storage);
     expect(loadGame(storage)).toEqual(s);
@@ -93,5 +90,41 @@ describe('state/persistence: save / load round-trip', () => {
     expect(storage.getItem(STORAGE_KEY)).not.toBeNull();
     clearSavedGame(storage);
     expect(storage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  it('returns null on a Sprint 6 v4 blob with an invalid humanSide', () => {
+    const bad = {
+      ...initialGameState(),
+      humanSide: 'red',
+    };
+    storage.setItem(STORAGE_KEY, JSON.stringify(bad));
+    expect(loadGame(storage)).toBeNull();
+  });
+
+  it('returns null on a Sprint 6 v4 blob with an invalid aiDifficulty', () => {
+    const bad = {
+      ...initialGameState(),
+      aiDifficulty: 'godlike',
+    };
+    storage.setItem(STORAGE_KEY, JSON.stringify(bad));
+    expect(loadGame(storage)).toBeNull();
+  });
+
+  it('returns null on a Sprint 6 v4 blob with non-array diceRemaining', () => {
+    const bad = {
+      ...initialGameState(),
+      diceRemaining: 'not an array',
+    };
+    storage.setItem(STORAGE_KEY, JSON.stringify(bad));
+    expect(loadGame(storage)).toBeNull();
+  });
+
+  it('returns null on a Sprint 6 v4 blob with non-array turnSnapshots', () => {
+    const bad = {
+      ...initialGameState(),
+      turnSnapshots: 'not an array',
+    };
+    storage.setItem(STORAGE_KEY, JSON.stringify(bad));
+    expect(loadGame(storage)).toBeNull();
   });
 });

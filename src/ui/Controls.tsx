@@ -1,30 +1,75 @@
 import type { ReactElement } from 'react';
 import { useGameDispatch, useGameState } from './GameProvider';
+import { canExtendTurn } from '../state/game';
+import { ALL_STRATEGY_IDS } from '../ai';
+import type { AIStrategyId } from '../ai/strategy';
 
 /**
- * Sprint 2 controls — just a Roll button and a New Game escape hatch.
+ * Sprint 6 controls.
  *
- * Disabled state: Sprint 2 leaves Roll always enabled (you can re-roll
- * at will). Sprint 3 will tighten this once "remaining dice" tracking
- * lands.
+ * Adds Done / Undo / Reset Turn buttons on top of the existing Roll +
+ * New Game pair. Also exposes the difficulty selector so a human can
+ * pick the AI's strength.
  *
- * Sprint 4 adds a minimal "danced" notice that surfaces when the
- * previous turn was forfeit because the rolling side was on the bar
- * and could not enter on either die. Sprint 8 will replace this with a
- * styled toast — for now it's a visible-on-screen span the e2e suite
- * can assert against.
+ * Disabled-state rules:
+ *   - **Roll**: enabled iff `dice === null` AND it's the human's turn
+ *     AND the game is not over.
+ *   - **Done**: enabled iff `dice !== null` AND `canExtendTurn` is
+ *     false (no further legal move available — either all dice used
+ *     or the partial play has reached a dead end).
+ *   - **Undo**: enabled iff at least one in-turn move has been made
+ *     (`turnSnapshots.length >= 2`).
+ *   - **Reset Turn**: enabled iff at least one in-turn move has been
+ *     made (same predicate as Undo for now).
+ *
+ * Sprint 8 will polish the visual layout. Sprint 6 keeps everything in
+ * a single horizontal flexbox so the e2e suite can hit the buttons via
+ * data-testid.
  */
 export function Controls(): ReactElement {
   const state = useGameState();
   const dispatch = useGameDispatch();
+  const isHumanTurn = state.sideToMove === state.humanSide;
+  const gameOver = state.gameResult !== null;
+
+  const rollDisabled = state.dice !== null || !isHumanTurn || gameOver;
+  const doneDisabled = state.dice === null || canExtendTurn(state) || !isHumanTurn || gameOver;
+  const undoDisabled = state.turnSnapshots.length < 2 || !isHumanTurn || gameOver;
+  const resetDisabled = state.turnSnapshots.length < 2 || !isHumanTurn || gameOver;
+
   return (
     <div className="controls" data-testid="controls">
       <button
         type="button"
         onClick={() => dispatch({ type: 'RollDice' })}
         data-testid="roll-button"
+        disabled={rollDisabled}
       >
         Roll
+      </button>
+      <button
+        type="button"
+        onClick={() => dispatch({ type: 'EndTurn' })}
+        data-testid="done-button"
+        disabled={doneDisabled}
+      >
+        Done
+      </button>
+      <button
+        type="button"
+        onClick={() => dispatch({ type: 'UndoMove' })}
+        data-testid="undo-button"
+        disabled={undoDisabled}
+      >
+        Undo
+      </button>
+      <button
+        type="button"
+        onClick={() => dispatch({ type: 'ResetTurn' })}
+        data-testid="reset-turn-button"
+        disabled={resetDisabled}
+      >
+        Reset turn
       </button>
       <button
         type="button"
@@ -36,6 +81,28 @@ export function Controls(): ReactElement {
       <span className="side-to-move" data-testid="side-to-move">
         Turn: {state.sideToMove}
       </span>
+      <span className="ai-thinking" data-testid="ai-turn-indicator">
+        {!isHumanTurn && !gameOver ? 'AI thinking...' : ''}
+      </span>
+      <label className="ai-difficulty">
+        AI:{' '}
+        <select
+          data-testid="ai-difficulty-select"
+          value={state.aiDifficulty}
+          onChange={(e) =>
+            dispatch({
+              type: 'SetAIDifficulty',
+              difficulty: e.target.value as AIStrategyId,
+            })
+          }
+        >
+          {ALL_STRATEGY_IDS.map((id) => (
+            <option key={id} value={id}>
+              {capitalise(id)}
+            </option>
+          ))}
+        </select>
+      </label>
       {state.lastTurnDanced ? (
         <span
           className="danced-notice"
@@ -47,4 +114,8 @@ export function Controls(): ReactElement {
       ) : null}
     </div>
   );
+}
+
+function capitalise(s: string): string {
+  return s.length === 0 ? s : s[0]!.toUpperCase() + s.slice(1);
 }

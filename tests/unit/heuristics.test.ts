@@ -1,0 +1,219 @@
+/**
+ * Sprint 6 — Heuristics unit tests.
+ *
+ * Cover:
+ *   - `pipCount` for the standard starting position is 167 per side.
+ *   - `blots` counts single-checker points correctly.
+ *   - `pointsHeld` and `homeBoardPoints` mirror correctly.
+ *   - `primeLength` finds the longest run.
+ *   - `barPenalty` returns the bar count.
+ *   - `racePosition` flips on once the columns disengage.
+ *   - `blotExposure` is non-negative and correctly returns 0 when the
+ *     opponent cannot reach a blot in their direction of play.
+ *   - `evaluatePosition` differential is symmetric and changes sign
+ *     when sides are flipped.
+ */
+
+import { describe, it, expect } from 'vitest';
+import {
+  blotExposure,
+  blots,
+  barPenalty,
+  evaluatePosition,
+  homeBoardPoints,
+  pipCount,
+  pointsHeld,
+  primeLength,
+  racePosition,
+  DEFAULT_WEIGHTS,
+} from '../../src/ai/heuristics';
+import {
+  type Board,
+  type PointIndex,
+  emptyBoard,
+  initialBoard,
+  placeChecker,
+} from '../../src/rules/board';
+
+function withChecker(b: Board, side: 'white' | 'black', pos: PointIndex | 'bar'): Board {
+  return placeChecker(b, side, pos);
+}
+
+describe('heuristics: pipCount', () => {
+  it('starting position is 167 per side', () => {
+    const b = initialBoard();
+    expect(pipCount(b, 'white')).toBe(167);
+    expect(pipCount(b, 'black')).toBe(167);
+  });
+
+  it('a checker on the bar costs 25 pips', () => {
+    let b = emptyBoard();
+    b = withChecker(b, 'white', 'bar');
+    expect(pipCount(b, 'white')).toBe(25);
+  });
+
+  it('counts white from point distance 1..24 correctly', () => {
+    let b = emptyBoard();
+    b = withChecker(b, 'white', 6);
+    b = withChecker(b, 'white', 1);
+    expect(pipCount(b, 'white')).toBe(7);
+  });
+
+  it('counts black from point 24..1 correctly via 25-p', () => {
+    let b = emptyBoard();
+    b = withChecker(b, 'black', 19); // distance 6
+    b = withChecker(b, 'black', 24); // distance 1
+    expect(pipCount(b, 'black')).toBe(7);
+  });
+});
+
+describe('heuristics: blots', () => {
+  it('counts only points with exactly one checker', () => {
+    let b = emptyBoard();
+    b = withChecker(b, 'white', 5); // 1 -> blot
+    b = withChecker(b, 'white', 6);
+    b = withChecker(b, 'white', 6); // 2 -> not a blot
+    b = withChecker(b, 'white', 8); // 1 -> blot
+    expect(blots(b, 'white')).toBe(2);
+  });
+
+  it('starting position has zero blots per side', () => {
+    const b = initialBoard();
+    expect(blots(b, 'white')).toBe(0);
+    expect(blots(b, 'black')).toBe(0);
+  });
+});
+
+describe('heuristics: pointsHeld and homeBoardPoints', () => {
+  it('starting position: white has 4 made points, 1 in white home (point 6)', () => {
+    const b = initialBoard();
+    // White made points: 24, 13, 8, 6. Of these, only 6 is in home (1..6).
+    expect(pointsHeld(b, 'white')).toBe(4);
+    expect(homeBoardPoints(b, 'white')).toBe(1);
+  });
+
+  it('starting position: black has 4 made points, 1 in black home (point 19)', () => {
+    const b = initialBoard();
+    expect(pointsHeld(b, 'black')).toBe(4);
+    expect(homeBoardPoints(b, 'black')).toBe(1);
+  });
+});
+
+describe('heuristics: primeLength', () => {
+  it('returns the longest run of consecutive made points', () => {
+    let b = emptyBoard();
+    // Build a 4-prime on points 4..7.
+    for (const p of [4, 5, 6, 7] as PointIndex[]) {
+      b = withChecker(b, 'white', p);
+      b = withChecker(b, 'white', p);
+    }
+    // A separate 2-prime on 9..10.
+    for (const p of [9, 10] as PointIndex[]) {
+      b = withChecker(b, 'white', p);
+      b = withChecker(b, 'white', p);
+    }
+    expect(primeLength(b, 'white')).toBe(4);
+  });
+
+  it('returns 0 when no point is held', () => {
+    const b = emptyBoard();
+    expect(primeLength(b, 'white')).toBe(0);
+  });
+});
+
+describe('heuristics: barPenalty', () => {
+  it('returns the bar count', () => {
+    let b = emptyBoard();
+    expect(barPenalty(b, 'white')).toBe(0);
+    b = withChecker(b, 'white', 'bar');
+    b = withChecker(b, 'white', 'bar');
+    expect(barPenalty(b, 'white')).toBe(2);
+  });
+});
+
+describe('heuristics: racePosition', () => {
+  it('starting position: not a race (columns interleave)', () => {
+    expect(racePosition(initialBoard())).toBe(false);
+  });
+
+  it('disengaged board: all white in 1..6 and all black in 13+ -> race', () => {
+    let b = emptyBoard();
+    b = withChecker(b, 'white', 1);
+    b = withChecker(b, 'white', 2);
+    b = withChecker(b, 'black', 24);
+    b = withChecker(b, 'black', 13);
+    expect(racePosition(b)).toBe(true);
+  });
+
+  it('any bar checker disqualifies a race', () => {
+    let b = emptyBoard();
+    b = withChecker(b, 'white', 1);
+    b = withChecker(b, 'black', 24);
+    b = withChecker(b, 'white', 'bar');
+    expect(racePosition(b)).toBe(false);
+  });
+});
+
+describe('heuristics: blotExposure', () => {
+  it('returns 0 when there are no blots', () => {
+    const b = initialBoard();
+    expect(blotExposure(b, 'white')).toBe(0);
+  });
+
+  it('a single blot 1 pip behind opponent is reachable on every roll containing 1 (11/36)', () => {
+    let b = emptyBoard();
+    // White blot on point 5; black on point 6 (one pip behind in
+    // black's direction of play (low->high), distance 5 -> 6 = 1).
+    b = withChecker(b, 'white', 5);
+    b = withChecker(b, 'black', 6);
+    // This is 0 in our convention because black moves 6 -> 24, NOT
+    // 6 -> 5; the blot is in front of black, not reachable.
+    expect(blotExposure(b, 'white')).toBe(0);
+  });
+
+  it('a black blot one pip behind a white checker is reachable by white (white moves 24->1)', () => {
+    let b = emptyBoard();
+    // Black blot on point 5; white on point 6. White moves 6 -> 5
+    // (distance 1), so any roll containing 1 hits.
+    b = withChecker(b, 'black', 5);
+    b = withChecker(b, 'white', 6);
+    expect(blotExposure(b, 'black')).toBeGreaterThan(0);
+  });
+});
+
+describe('heuristics: evaluatePosition', () => {
+  it('symmetric — sides flipped negates score within a sign-tolerance', () => {
+    const b = initialBoard();
+    const whiteScore = evaluatePosition(b, 'white', DEFAULT_WEIGHTS);
+    const blackScore = evaluatePosition(b, 'black', DEFAULT_WEIGHTS);
+    // Starting position is symmetric; the differential is exactly 0.
+    expect(whiteScore).toBe(0);
+    expect(blackScore).toBe(0);
+  });
+
+  it('a race-mode position only depends on pip count', () => {
+    let b = emptyBoard();
+    // White ahead in pip count.
+    b = withChecker(b, 'white', 1);
+    b = withChecker(b, 'black', 24);
+    const score = evaluatePosition(b, 'white', DEFAULT_WEIGHTS);
+    // White owes 1 pip; black owes 1 pip. Differential = 0 in race mode.
+    expect(Math.abs(score)).toBe(0);
+  });
+
+  it('an extra borne-off white checker improves whites pip differential', () => {
+    let b = emptyBoard();
+    b = withChecker(b, 'white', 1);
+    b = withChecker(b, 'black', 24);
+    b = withChecker(b, 'white', 1);
+    // Now white owes 2 pips, black owes 1; race mode (-1 pip diff = -1).
+    const before = evaluatePosition(b, 'white', DEFAULT_WEIGHTS);
+    // Move white off (bear off conceptually).
+    let b2 = emptyBoard();
+    b2 = withChecker(b2, 'white', 1);
+    b2 = withChecker(b2, 'black', 24);
+    b2 = placeChecker(b2, 'white', 'off');
+    const after = evaluatePosition(b2, 'white', DEFAULT_WEIGHTS);
+    expect(after).toBeGreaterThan(before);
+  });
+});

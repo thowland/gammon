@@ -4,6 +4,7 @@ Running index of architectural decisions. Newest entries at the top.
 
 | Date       | ID                                             | Title                                                                                    | Status   |
 | ---------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------- | -------- |
+| 2026-05-09 | [ADR-0007](./0007-ai-and-turn-lifecycle.md)    | AI strategies, turn lifecycle (Done/Undo/Reset), schema v3→v4, AI-cannot-cheat structure | Accepted |
 | 2026-05-09 | [ADR-0006](./0006-bear-off-and-win.md)         | Bear-off API placement, win classification, human-plays-white convention, schema v2→v3   | Accepted |
 | 2026-05-09 | [ADR-0005](./0005-turn-play-search.md)         | Turn-play search — algorithm, ordering filters, dedup, dance signalling, schema v1→v2    | Accepted |
 | 2026-05-09 | [ADR-0004](./0004-rules-engine-conventions.md) | Rules engine conventions — direction, illegal-move surfacing, forced higher die          | Accepted |

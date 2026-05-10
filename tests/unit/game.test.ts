@@ -15,6 +15,7 @@ import {
   getPoint,
   placeChecker,
 } from '../../src/rules/board';
+import { withRolledDice } from '../fixtures/state';
 
 function initialBoardEmpty(): Board {
   return emptyBoard();
@@ -69,10 +70,7 @@ describe('state/game: MoveChecker', () => {
    * enforces legality so we have to give the reducer a die that fits.
    */
   function ready24to23(): ReturnType<typeof initialGameState> {
-    return {
-      ...initialGameState(),
-      dice: { d1: 1, d2: 4 },
-    };
+    return withRolledDice(1, 4);
   }
 
   it('moves a checker between two valid positions', () => {
@@ -117,7 +115,7 @@ describe('state/game: MoveChecker', () => {
   });
 
   it('clears selection when an illegal move is dispatched and selection was set', () => {
-    const base = { ...initialGameState(), dice: { d1: 1, d2: 4 } as const };
+    const base = withRolledDice(1, 4);
     const sel = reduce(base, { type: 'SelectSource', position: 24 }, rng);
     const after = reduce(sel, { type: 'MoveChecker', from: 24, to: 22 }, rng);
     expect(after.selection).toBeNull();
@@ -169,12 +167,8 @@ describe('state/game: SelectSource and tap-source-twice cancellation', () => {
 describe('state/game: NewGame', () => {
   it('returns a fresh initial state', () => {
     const rng = seededRng(0);
-    // Roll then dispatch a legal move (whichever die value lets 24 ->
-    // (24-die) be legal). For seed 0 we control the dice ourselves to
-    // keep this test independent of the seed schedule.
-    let s = reduce(initialGameState(), { type: 'RollDice' }, rng);
     // Force-known dice so a legal move is reachable regardless of seed.
-    s = { ...s, dice: { d1: 1, d2: 4 } };
+    let s = withRolledDice(1, 4);
     s = reduce(s, { type: 'MoveChecker', from: 24, to: 23 }, rng);
     expect(s.dice).not.toBeNull();
     s = reduce(s, { type: 'NewGame' }, rng);
@@ -201,11 +195,7 @@ describe('state/game: Sprint 4 — hit semantics via MoveChecker', () => {
     let board = initialBoardEmpty();
     board = withChecker(board, 'white', 8);
     board = withChecker(board, 'black', 5);
-    const s0 = {
-      ...initialGameState(),
-      board,
-      dice: { d1: 3, d2: 4 } as const,
-    };
+    const s0 = withRolledDice(3, 4, { board });
     const rng = seededRng(0);
     const s1 = reduce(s0, { type: 'MoveChecker', from: 8, to: 5 }, rng);
     expect(s1.board.points[5]).toEqual({ count: 1, side: 'white' });
@@ -215,7 +205,7 @@ describe('state/game: Sprint 4 — hit semantics via MoveChecker', () => {
   });
 
   it('a non-hit move does not touch the bar', () => {
-    const s0 = { ...initialGameState(), dice: { d1: 1, d2: 4 } as const };
+    const s0 = withRolledDice(1, 4);
     const rng = seededRng(0);
     const s1 = reduce(s0, { type: 'MoveChecker', from: 24, to: 23 }, rng);
     expect(s1.board.bar).toEqual({ white: 0, black: 0 });
@@ -261,11 +251,7 @@ describe('state/game: Sprint 5 — bear-off and game-over flow', () => {
 
   it('bearing off the 15th white checker stamps a normal-win gameResult', () => {
     const board = nearWinBoard(1);
-    const s0 = {
-      ...initialGameState(),
-      board,
-      dice: { d1: 1, d2: 6 } as const,
-    };
+    const s0 = withRolledDice(1, 6, { board });
     const rng = seededRng(0);
     const s1 = reduce(s0, { type: 'MoveChecker', from: 1, to: 'off' }, rng);
     expect(s1.board.off.white).toBe(15);
@@ -281,7 +267,7 @@ describe('state/game: Sprint 5 — bear-off and game-over flow', () => {
     for (let i = 0; i < 14; i++) board = withChecker(board, 'white', 'off');
     // 0 off for black; all 15 black on point 24 (NOT in white's home).
     for (let i = 0; i < 15; i++) board = withChecker(board, 'black', 24);
-    const s0 = { ...initialGameState(), board, dice: { d1: 1, d2: 6 } as const };
+    const s0 = withRolledDice(1, 6, { board });
     const rng = seededRng(0);
     const s1 = reduce(s0, { type: 'MoveChecker', from: 1, to: 'off' }, rng);
     expect(s1.gameResult!.type).toBe('gammon');
@@ -295,7 +281,7 @@ describe('state/game: Sprint 5 — bear-off and game-over flow', () => {
     // black: 0 off; one in white's home, rest on 24.
     board = withChecker(board, 'black', 4);
     for (let i = 0; i < 14; i++) board = withChecker(board, 'black', 24);
-    const s0 = { ...initialGameState(), board, dice: { d1: 1, d2: 6 } as const };
+    const s0 = withRolledDice(1, 6, { board });
     const rng = seededRng(0);
     const s1 = reduce(s0, { type: 'MoveChecker', from: 1, to: 'off' }, rng);
     expect(s1.gameResult!.type).toBe('backgammon');
@@ -312,7 +298,7 @@ describe('state/game: Sprint 5 — bear-off and game-over flow', () => {
     for (let i = 0; i < 2; i++) board = withChecker(board, 'white', 5);
     for (let i = 0; i < 2; i++) board = withChecker(board, 'white', 6);
     for (let i = 0; i < 15; i++) board = withChecker(board, 'black', 13);
-    const s0 = { ...initialGameState(), board, dice: { d1: 6, d2: 5 } as const };
+    const s0 = withRolledDice(6, 5, { board });
     const rng = seededRng(0);
     const s1 = reduce(s0, { type: 'MoveChecker', from: 6, to: 'off' }, rng);
     expect(s1.board.off.white).toBe(1);
@@ -337,11 +323,9 @@ describe('state/game: Sprint 5 — bear-off and game-over flow', () => {
   });
 
   it('rejects MoveChecker when gameResult is non-null (state unchanged)', () => {
-    const s0 = {
-      ...initialGameState(),
-      dice: { d1: 1, d2: 4 } as const,
+    const s0 = withRolledDice(1, 4, {
       gameResult: { winner: 'white', loser: 'black', type: 'normal', points: 1 } as const,
-    };
+    });
     const rng = seededRng(0);
     const s1 = reduce(s0, { type: 'MoveChecker', from: 24, to: 23 }, rng);
     expect(s1).toBe(s0);

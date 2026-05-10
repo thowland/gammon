@@ -22,7 +22,7 @@ import { test, expect, type Page } from '@playwright/test';
  */
 
 const STORAGE_KEY = 'gammon:gameState';
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 interface PointShape {
   count: number;
@@ -59,18 +59,29 @@ interface SeedOpts {
 }
 
 async function seedState(page: Page, opts: SeedOpts = {}): Promise<void> {
+  const board = {
+    points: opts.points ?? startingPoints(),
+    bar: opts.bar ?? { white: 0, black: 0 },
+    off: opts.off ?? { white: 0, black: 0 },
+  };
+  const hasDice = opts.d1 !== undefined && opts.d2 !== undefined;
+  const diceRemaining = hasDice
+    ? opts.d1 === opts.d2
+      ? [opts.d1, opts.d1, opts.d1, opts.d1]
+      : [opts.d1, opts.d2]
+    : [];
   const state = {
     schemaVersion: SCHEMA_VERSION,
-    board: {
-      points: opts.points ?? startingPoints(),
-      bar: opts.bar ?? { white: 0, black: 0 },
-      off: opts.off ?? { white: 0, black: 0 },
-    },
+    board,
     sideToMove: opts.side ?? 'white',
-    dice: opts.d1 !== undefined && opts.d2 !== undefined ? { d1: opts.d1, d2: opts.d2 } : null,
+    dice: hasDice ? { d1: opts.d1, d2: opts.d2 } : null,
+    diceRemaining,
     selection: null,
     lastTurnDanced: null,
     gameResult: null,
+    turnSnapshots: hasDice ? [{ board, diceRemaining }] : [],
+    humanSide: 'white',
+    aiDifficulty: 'beginner',
   };
   const blob = JSON.stringify(state);
   // Wait for GameProvider's mount-side `saveGame` effect to have
@@ -273,28 +284,28 @@ test('Sprint 4 — moving onto a blot hits the opposing checker (lands on the ba
 
 test('Sprint 4 — rolling on a closed-board dance immediately ends the turn', async ({ page }) => {
   // White on bar, black home board fully closed. Any roll dances.
+  // Sprint 6: set humanSide=white but flip the dance side so the AI
+  // (black) doesn't immediately re-roll and erase the danced notice
+  // before the test can observe it. We instead seed the dance the
+  // other way: BLACK on bar against a closed white home; then the
+  // AI (which is black) auto-rolls, dances, and hands control to
+  // the human (white). The notice "Black danced" is visible until
+  // the next white-side action.
   const points = emptyPoints();
-  for (const p of [19, 20, 21, 22, 23, 24]) {
-    points[p] = { count: 2, side: 'black' };
+  for (const p of [1, 2, 3, 4, 5, 6]) {
+    points[p] = { count: 2, side: 'white' };
   }
   await seedState(page, {
     points,
-    bar: { white: 1, black: 0 },
-    side: 'white',
-    // No dice seeded — we want the user to click Roll.
+    bar: { white: 0, black: 1 },
+    side: 'black',
+    // No dice — the AI driver dispatches RollDice; black dances; flip.
   });
 
-  // Confirm side-to-move is white before rolling.
+  // After the AI dances, side becomes white and the notice surfaces.
   await expect(page.getByTestId('side-to-move')).toContainText('white');
-
-  // Click Roll. Production RNG is used (any roll), but `isDanced`
-  // ignores the actual values and verifies entry blocked-ness.
-  await page.getByTestId('roll-button').click();
-
-  // Turn passes to black; dice cleared; danced-notice surfaces.
-  await expect(page.getByTestId('side-to-move')).toContainText('black');
   await expect(page.getByTestId('danced-notice')).toBeVisible();
-  await expect(page.getByTestId('danced-notice')).toHaveAttribute('data-danced-side', 'white');
+  await expect(page.getByTestId('danced-notice')).toHaveAttribute('data-danced-side', 'black');
   // Dice display reset to placeholder (data-die-value is empty after a dance).
   await expect(page.getByTestId('die-1')).toHaveAttribute('data-die-value', '');
   await expect(page.getByTestId('die-2')).toHaveAttribute('data-die-value', '');

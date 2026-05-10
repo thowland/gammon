@@ -6,7 +6,7 @@ import { GameProvider } from '../../src/ui/GameProvider';
 import { Board } from '../../src/ui/Board';
 import { Controls } from '../../src/ui/Controls';
 import { seededRng } from '../../src/dice/rng';
-import { initialGameState } from '../../src/state/game';
+import { withRolledDice } from '../fixtures/state';
 import type { StorageLike } from '../../src/state/persistence';
 
 class MemoryStorage implements StorageLike {
@@ -31,7 +31,7 @@ class MemoryStorage implements StorageLike {
 function renderApp(): { storage: MemoryStorage } {
   const storage = new MemoryStorage();
   render(
-    <GameProvider rng={seededRng(1)} storage={storage}>
+    <GameProvider rng={seededRng(1)} storage={storage} aiMoveDelayMs={0}>
       <Controls />
       <Board />
     </GameProvider>
@@ -46,9 +46,9 @@ function renderAppWithDice(
   storage: MemoryStorage;
 } {
   const storage = new MemoryStorage();
-  const initial = { ...initialGameState(), dice: { d1, d2 } };
+  const initial = withRolledDice(d1, d2);
   render(
-    <GameProvider rng={seededRng(1)} storage={storage} initialState={initial}>
+    <GameProvider rng={seededRng(1)} storage={storage} initialState={initial} aiMoveDelayMs={0}>
       <Controls />
       <Board />
     </GameProvider>
@@ -159,7 +159,7 @@ describe('Bar and OffTray render checkers when occupied', () => {
     // Build a state with bar/off populated, then render via initialState
     // override on the provider.
     const state = {
-      schemaVersion: 3 as const,
+      schemaVersion: 4 as const,
       board: {
         points: Array.from({ length: 25 }, () => ({ count: 0, side: null as null })),
         bar: { white: 1, black: 1 },
@@ -167,13 +167,17 @@ describe('Bar and OffTray render checkers when occupied', () => {
       },
       sideToMove: 'white' as const,
       dice: null,
+      diceRemaining: [],
       selection: null,
       lastTurnDanced: null,
       gameResult: null,
+      turnSnapshots: [],
+      humanSide: 'white' as const,
+      aiDifficulty: 'intermediate' as const,
     };
     const storage = new MemoryStorage();
     render(
-      <GameProvider rng={seededRng(0)} storage={storage} initialState={state}>
+      <GameProvider rng={seededRng(0)} storage={storage} initialState={state} aiMoveDelayMs={0}>
         <Board />
       </GameProvider>
     );

@@ -8,7 +8,6 @@ import {
 } from 'react';
 import { type PointIndex, type Position, isPointIndex, isPosition } from '../rules/board';
 import { legalDestinationsFrom } from '../rules/moves';
-import { remainingDieValues } from '../state/game';
 import { useGameDispatch, useGameState } from './GameProvider';
 import { Bar } from './Bar';
 import { Checker } from './Checker';
@@ -133,6 +132,10 @@ export function Board(): ReactElement {
       // Ignore non-primary mouse buttons. Touch always reports button 0.
       // jsdom doesn't always populate `button`, so treat undefined as 0.
       if (e.button !== undefined && e.button !== 0) return;
+      // Sprint 6: ignore all pointer input when it's the AI's turn.
+      // The AI dispatches its own MoveChecker actions via the
+      // GameProvider hook; the human cannot act on its behalf.
+      if (state.sideToMove !== state.humanSide) return;
       const pos = positionFromEvent(e);
       if (pos === null || !isPosition(pos)) return;
       const cursor = cursorInSvg(e);
@@ -161,7 +164,7 @@ export function Board(): ReactElement {
         hoverPosition: pos,
       });
     },
-    [cursorInSvg, dispatch, positionFromEvent, setDrag]
+    [cursorInSvg, dispatch, positionFromEvent, setDrag, state.humanSide, state.sideToMove]
   );
 
   const handlePointerMove = useCallback(
@@ -222,10 +225,14 @@ export function Board(): ReactElement {
   // needs no drag-ghost feedback for them yet.
   const legalTargets = useMemo<Set<Position>>(() => {
     if (state.selection === null) return new Set();
-    const remaining = remainingDieValues(state.dice);
-    const dests = legalDestinationsFrom(state.board, state.sideToMove, remaining, state.selection);
+    const dests = legalDestinationsFrom(
+      state.board,
+      state.sideToMove,
+      state.diceRemaining,
+      state.selection
+    );
     return new Set<Position>(dests.map((m) => m.to));
-  }, [state.board, state.dice, state.selection, state.sideToMove]);
+  }, [state.board, state.diceRemaining, state.selection, state.sideToMove]);
 
   // True iff the pointer is currently over a legal destination during
   // an active drag. Surfaces as `data-drag-over-legal` on the SVG root

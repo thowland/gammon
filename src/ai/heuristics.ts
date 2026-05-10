@@ -1,0 +1,419 @@
+/**
+ * Shared evaluation primitives for AI strategies.
+ *
+ * Each function is pure: `(board, side) => number | boolean`. They are
+ * the building blocks used by the three difficulty levels in
+ * {@link `./beginner.ts`}, {@link `./intermediate.ts`}, and
+ * {@link `./expert.ts`}.
+ *
+ * Architectural invariants (CLAUDE.md):
+ *   - Pure module: no DOM, no React, no `localStorage`, no `window`.
+ *   - These primitives read only the public {@link Board} shape from
+ *     `../rules/board`; they do not import any RNG, any dice values,
+ *     or any state-management code.
+ *
+ * Sign convention: positive scores favour `side`. {@link evaluatePosition}
+ * is meant to be **maximised** by the strategy choosing for `side`.
+ */
+
+import type { Board, PointIndex, Side } from '../rules/board';
+
+// ============================================================
+// Direction / pip-distance utilities
+// ============================================================
+
+/**
+ * Pip distance from a point to that side's bear-off bucket.
+ *
+ *   - White bears off from points 1..6, distance equals the point index.
+ *   - Black bears off from points 19..24, distance equals `25 - point`.
+ *
+ * Bar entry costs the full 25 pips (a checker on the bar must come back
+ * around the entire board) — checkers on the bar pay `25` pips each.
+ */
+function pipDistance(side: Side, point: PointIndex): number {
+  return side === 'white' ? point : 25 - point;
+}
+
+// ============================================================
+// Pip count
+// ============================================================
+
+/**
+ * Total pip distance to bear off, summed across `side`'s checkers.
+ *
+ * - Each checker on a numbered point contributes `pipDistance(side, point)`.
+ * - Each checker on the bar contributes 25 (full board, the maximum).
+ * - Borne-off checkers contribute 0.
+ *
+ * Standard starting position (each side):
+ *   - 2 on 24 / 1 (24 pips for white, 24 pips for black via 25 - 1)
+ *   - 5 on 13 / 12 (13 pips for white, 13 pips for black via 25 - 12)
+ *   - 3 on 8 / 17 (8 pips for white, 8 pips for black via 25 - 17)
+ *   - 5 on 6 / 19 (6 pips for white, 6 pips for black via 25 - 19)
+ *   = 2*24 + 5*13 + 3*8 + 5*6 = 48 + 65 + 24 + 30 = 167 pips per side.
+ */
+export function pipCount(board: Board, side: Side): number {
+  let total = (board.bar[side] ?? 0) * 25;
+  for (let i = 1; i <= 24; i++) {
+    const p = board.points[i];
+    if (p && p.side === side && p.count > 0) {
+      total += p.count * pipDistance(side, i as PointIndex);
+    }
+  }
+  return total;
+}
+
+// ============================================================
+// Blots, points held, home-board points
+// ============================================================
+
+/** Count of points with exactly one of `side`'s checkers (a blot). */
+export function blots(board: Board, side: Side): number {
+  let n = 0;
+  for (let i = 1; i <= 24; i++) {
+    const p = board.points[i];
+    if (p && p.side === side && p.count === 1) n++;
+  }
+  return n;
+}
+
+/** Count of points with two or more of `side`'s checkers (a "made" point). */
+export function pointsHeld(board: Board, side: Side): number {
+  let n = 0;
+  for (let i = 1; i <= 24; i++) {
+    const p = board.points[i];
+    if (p && p.side === side && p.count >= 2) n++;
+  }
+  return n;
+}
+
+/**
+ * Count of points held by `side` that lie within `side`'s own home
+ * board. White's home is 1..6; black's home is 19..24. Held = ≥ 2
+ * checkers of `side`.
+ */
+export function homeBoardPoints(board: Board, side: Side): number {
+  const [lo, hi] = side === 'white' ? [1, 6] : [19, 24];
+  let n = 0;
+  for (let i = lo; i <= hi; i++) {
+    const p = board.points[i];
+    if (p && p.side === side && p.count >= 2) n++;
+  }
+  return n;
+}
+
+// ============================================================
+// Prime detection
+// ============================================================
+
+/**
+ * Length of the longest run of consecutive points held (≥ 2 checkers)
+ * by `side`. A "prime" of length 6 means the opposing side cannot run
+ * a checker through the wall on any single die.
+ *
+ * Search range is the full 24-point board so the heuristic catches
+ * holding-game and blockade structures, not just home-board primes.
+ */
+export function primeLength(board: Board, side: Side): number {
+  let best = 0;
+  let run = 0;
+  for (let i = 1; i <= 24; i++) {
+    const p = board.points[i];
+    if (p && p.side === side && p.count >= 2) {
+      run++;
+      if (run > best) best = run;
+    } else {
+      run = 0;
+    }
+  }
+  return best;
+}
+
+// ============================================================
+// Bar penalty
+// ============================================================
+
+/** Number of `side`'s checkers stranded on the bar. Returned as a positive count. */
+export function barPenalty(board: Board, side: Side): number {
+  return board.bar[side] ?? 0;
+}
+
+// ============================================================
+// Race detection
+// ============================================================
+
+/**
+ * True when the two sides have no further contact: every white checker
+ * sits on a lower-numbered point than every black checker (and neither
+ * side has a bar checker — bar implies contact).
+ *
+ * Once this is true, only pip count matters: it's a footrace to bear
+ * off. Strategies use this signal to switch to a pure-pip evaluator
+ * and turn off blot-exposure / point-making weights.
+ */
+export function racePosition(board: Board): boolean {
+  if (board.bar.white > 0 || board.bar.black > 0) return false;
+  // Find the lowest point holding a black checker and the highest
+  // point holding a white checker. If `lowestBlack > highestWhite`,
+  // the columns can't pass each other — race.
+  let lowestBlack = 25; // sentinel above any real point
+  let highestWhite = 0; // sentinel below any real point
+  for (let i = 1; i <= 24; i++) {
+    const p = board.points[i];
+    if (!p || p.count === 0) continue;
+    if (p.side === 'white') {
+      if (i > highestWhite) highestWhite = i;
+    } else if (p.side === 'black') {
+      if (i < lowestBlack) lowestBlack = i;
+    }
+  }
+  return lowestBlack > highestWhite;
+}
+
+// ============================================================
+// Blot exposure
+// ============================================================
+
+/**
+ * Pre-computed table of "ways to hit at distance d" for d in 1..24, in
+ * units of dice-roll outcomes out of 36.
+ *
+ * Built from the standard 36 ordered (d1, d2) pairs. For each pair we
+ * enumerate every distance reachable by playing one die, both dice in
+ * sequence (where the first landing is open — but we don't have that
+ * information at the table-build stage, so we treat all combinations
+ * as available; this is the standard "naive" exposure approximation).
+ *
+ * For doubles `(d, d)` the player can play d, 2d, 3d, or 4d.
+ *
+ * Distances 1..6 are reachable by a single die; 1..24 are the full
+ * possibility space (e.g. 24 with double-6: 6+6+6+6).
+ *
+ * We keep counts as the **number of ordered (d1,d2) outcomes** that
+ * include the distance — the total number of outcomes is 36, so the
+ * probability is `count / 36`. The naive sum across blots is an
+ * upper-ish bound on the true hit probability (it ignores intermediate-
+ * blocked points and the fact that one roll can only hit one blot).
+ */
+const HIT_COUNTS_PER_DISTANCE: ReadonlyArray<number> = (() => {
+  const counts = Array.from({ length: 25 }, () => 0); // index 0 unused
+  for (let d1 = 1; d1 <= 6; d1++) {
+    for (let d2 = 1; d2 <= 6; d2++) {
+      // Distinct distances reachable by this (d1, d2).
+      const set = new Set<number>();
+      set.add(d1);
+      set.add(d2);
+      set.add(d1 + d2);
+      if (d1 === d2) {
+        set.add(d1 + d2 + d1);
+        set.add(d1 + d2 + d1 + d2);
+      }
+      for (const v of set) {
+        if (v >= 1 && v <= 24) {
+          counts[v] = (counts[v] ?? 0) + 1;
+        }
+      }
+    }
+  }
+  return counts;
+})();
+
+/**
+ * "Probability" (out of 36) that an opponent at the given distance can
+ * hit. Returned as a count in `[0, 36]`.
+ */
+function hitCountForDistance(distance: number): number {
+  if (distance < 1 || distance > 24) return 0;
+  return HIT_COUNTS_PER_DISTANCE[distance] ?? 0;
+}
+
+/**
+ * Sum of approximate hit-counts across `side`'s blots. Range:
+ *   - 0 when `side` has no blots OR every blot is unreachable by the
+ *     opponent's direction.
+ *   - up to ~ N blots × 36 in pathological positions.
+ *
+ * For each blot we look at how many opposing checkers sit at a
+ * direction-correct distance from it and sum the per-distance hit
+ * counts. We approximate by:
+ *
+ *   1. For each blot, iterate over opposing checkers (including
+ *      checkers on the bar — they enter at known points) and for each
+ *      checker compute the distance from the checker's position to the
+ *      blot in the opponent's direction-of-play.
+ *   2. If at least one opposing checker can reach the blot at some
+ *      distance d (1..24), accumulate `hitCountForDistance(d)`.
+ *   3. Distinct-distance dedup: if two opposing checkers cover the same
+ *      distance, we count that distance once per blot, not twice — a
+ *      single opposing roll only hits once per blot.
+ *
+ * **Approximation**: we ignore intermediate-blocked points and the
+ * standard "two-die paths must land somewhere midway open" rule. This
+ * tends to overestimate exposure slightly. Documented in ADR-0007.
+ */
+export function blotExposure(board: Board, side: Side): number {
+  const opp: Side = side === 'white' ? 'black' : 'white';
+  // Direction the opponent moves: white -1 (high to low), black +1.
+  const oppDir: -1 | 1 = opp === 'white' ? -1 : 1;
+  let exposure = 0;
+  for (let blotIdx = 1; blotIdx <= 24; blotIdx++) {
+    const blot = board.points[blotIdx];
+    if (!blot || blot.side !== side || blot.count !== 1) continue;
+    // Distances at which any opposing checker sits behind the blot,
+    // accumulated as a set so each distance contributes once.
+    const distances = new Set<number>();
+    // Bar entry distances: a checker on the opponent's bar enters at a
+    // known starting point and from there has a direction-correct
+    // distance to the blot.
+    if (board.bar[opp] > 0) {
+      // White-on-bar enters on `25 - die` -> point index in 19..24.
+      // Black-on-bar enters on `die` -> 1..6. The pip distance from
+      // bar to a point is `25 - point` for white and `point` for
+      // black. From the blot's perspective:
+      //   - opp = white: white moves 24 -> 1 toward blot. Distance to
+      //     reach blot from bar = 25 - blotIdx (the bar is treated as
+      //     point 25 for white).
+      //   - opp = black: black moves 1 -> 24. Distance = blotIdx.
+      const distFromBar = opp === 'white' ? 25 - blotIdx : blotIdx;
+      if (distFromBar >= 1 && distFromBar <= 24) distances.add(distFromBar);
+    }
+    // Walk every opposing checker and compute (signed) distance to
+    // the blot in the opponent's direction.
+    for (let i = 1; i <= 24; i++) {
+      if (i === blotIdx) continue;
+      const p = board.points[i];
+      if (!p || p.side !== opp || p.count === 0) continue;
+      // Distance: blotIdx - i in opponent's direction.
+      const signedDist = (blotIdx - i) * oppDir;
+      if (signedDist >= 1 && signedDist <= 24) {
+        distances.add(signedDist);
+      }
+    }
+    for (const d of distances) {
+      exposure += hitCountForDistance(d);
+    }
+  }
+  return exposure;
+}
+
+// ============================================================
+// Composite evaluation
+// ============================================================
+
+/**
+ * Linear-combination weights for {@link evaluatePosition}.
+ *
+ * All weights are signed scalars: positive entries reward `side`,
+ * negative entries penalise it. The composite score is a sum of
+ * `weight * feature(side) - weight * feature(opp)` per feature, so a
+ * higher composite favours `side`.
+ *
+ * Race-mode weights are simpler (only `pip`). Strategies that switch
+ * to race mode pass `useRaceWeights=true` to {@link evaluatePosition}.
+ */
+export interface EvaluationWeights {
+  /** Penalty per pip the side still owes (so smaller pip count -> higher score). */
+  readonly pip: number;
+  /** Penalty per blot. Beginner sets this to 0 to leave checkers hanging. */
+  readonly blot: number;
+  /** Penalty per unit of blot-exposure (in 36ths). */
+  readonly blotExposure: number;
+  /** Reward per made point anywhere on the board. */
+  readonly pointsHeld: number;
+  /** Reward per made point inside the side's home board. */
+  readonly homeBoardPoints: number;
+  /** Reward per checker in the longest prime run. */
+  readonly primeLength: number;
+  /** Penalty per bar checker (large — bar is very bad). */
+  readonly barPenalty: number;
+}
+
+/**
+ * Default weights. Used by intermediate and expert; beginner uses a
+ * variant with `blotExposure: 0` and `blot: 0` (see `./beginner.ts`).
+ */
+export const DEFAULT_WEIGHTS: EvaluationWeights = {
+  pip: -1, // each pip you owe is -1
+  blot: -3, // -3 per blot — small structural penalty
+  blotExposure: -0.5, // -0.5 per 1/36 of hit chance
+  pointsHeld: 4, // +4 per made point
+  homeBoardPoints: 6, // +6 per home-board point (extra weight)
+  primeLength: 5, // +5 per consecutive made point
+  barPenalty: -25, // a checker on the bar is worth ~25 pips
+};
+
+/**
+ * Expert weights: tighter blot weighting, more home-board emphasis.
+ * Difference from default is small but consistent.
+ */
+export const EXPERT_WEIGHTS: EvaluationWeights = {
+  pip: -1,
+  blot: -3,
+  blotExposure: -1.0, // expert respects blot exposure more
+  pointsHeld: 4,
+  homeBoardPoints: 8, // expert prioritises home points more
+  primeLength: 6,
+  barPenalty: -25,
+};
+
+/**
+ * Beginner weights: ignores blot exposure and blot count entirely.
+ * Per PRD §3.2, the beginner "often leaves checkers hanging" — the way
+ * we model that is by zeroing the blot-related penalties so the
+ * evaluator never prefers a safer move on those grounds. Pip count
+ * remains so the AI still moves forward.
+ */
+export const BEGINNER_WEIGHTS: EvaluationWeights = {
+  pip: -1,
+  blot: 0,
+  blotExposure: 0,
+  pointsHeld: 2,
+  homeBoardPoints: 2,
+  primeLength: 1,
+  barPenalty: -25,
+};
+
+/**
+ * Compute a scalar position score for `side` given the supplied weights.
+ *
+ * Higher is better for `side`. The formula is symmetric: each feature
+ * is computed for both sides and the difference is what feeds the
+ * composite — that way a move that reduces an opponent's pip count is
+ * not artificially scored as good for `side`.
+ *
+ * Race mode: when {@link racePosition} is true, only `pip` matters.
+ * The composite still includes `barPenalty` defensively (reaching race
+ * mode while on the bar is impossible per the function's definition,
+ * but harmless to include).
+ */
+export function evaluatePosition(
+  board: Board,
+  side: Side,
+  weights: EvaluationWeights = DEFAULT_WEIGHTS
+): number {
+  const opp: Side = side === 'white' ? 'black' : 'white';
+
+  if (racePosition(board)) {
+    // Pure race: pip-count differential. Negative because pip is a debt.
+    return weights.pip * (pipCount(board, side) - pipCount(board, opp));
+  }
+
+  let score = 0;
+  // pip differential
+  score += weights.pip * (pipCount(board, side) - pipCount(board, opp));
+  // blot count differential
+  score += weights.blot * (blots(board, side) - blots(board, opp));
+  // blot exposure differential
+  score += weights.blotExposure * (blotExposure(board, side) - blotExposure(board, opp));
+  // points held differential (positive)
+  score += weights.pointsHeld * (pointsHeld(board, side) - pointsHeld(board, opp));
+  // home-board points differential (positive)
+  score += weights.homeBoardPoints * (homeBoardPoints(board, side) - homeBoardPoints(board, opp));
+  // prime length differential (positive)
+  score += weights.primeLength * (primeLength(board, side) - primeLength(board, opp));
+  // bar penalty differential
+  score += weights.barPenalty * (barPenalty(board, side) - barPenalty(board, opp));
+
+  return score;
+}
