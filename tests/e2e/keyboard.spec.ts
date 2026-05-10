@@ -165,7 +165,7 @@ test('keyboard-only: arrow keys move focus between points', async ({ page }) => 
 });
 
 test('keyboard-only: enabled action buttons are reachable via focus', async ({ page }) => {
-  // No dice yet — Roll is enabled, Done/Undo/etc are disabled.
+  // No dice yet — Roll is enabled.
   await seedState(page);
 
   // Roll is enabled (no dice rolled).
@@ -173,7 +173,13 @@ test('keyboard-only: enabled action buttons are reachable via focus', async ({ p
   await roll.focus();
   await expect(roll).toBeFocused();
 
-  // Settings and Help buttons are always enabled and always focusable.
+  // ADR-0014: Settings and Help live behind the hamburger trigger.
+  // The hamburger trigger itself is always focusable.
+  const hamburger = page.getByTestId('hamburger-button');
+  await hamburger.focus();
+  await expect(hamburger).toBeFocused();
+  // Open the menu — settings & help become focusable.
+  await page.keyboard.press('Enter');
   const settings = page.getByTestId('settings-button');
   await settings.focus();
   await expect(settings).toBeFocused();
@@ -186,7 +192,8 @@ test('keyboard-only: enabled action buttons are reachable via focus', async ({ p
 test('keyboard-only: Settings panel traps focus and Escape closes it', async ({ page }) => {
   await seedState(page);
 
-  // Open the Settings panel.
+  // ADR-0014: Settings is opened via the hamburger menu now.
+  await page.getByTestId('hamburger-button').click();
   await page.getByTestId('settings-button').click();
   await expect(page.getByTestId('settings-panel')).toBeVisible();
 

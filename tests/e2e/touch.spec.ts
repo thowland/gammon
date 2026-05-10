@@ -201,16 +201,31 @@ test('iPad touch: drag a checker via pointer-event dispatch', async ({ page }) =
 });
 
 test('iPad touch: action buttons respond to native touchscreen tap', async ({ page }) => {
-  // Roll button is a real <button>; the Playwright touchscreen API
-  // synthesises a real touch sequence the browser routes through its
-  // native event pipeline. This proves the buttons aren't keyboard- or
-  // mouse-only.
+  // ADR-0014: the hamburger trigger replaces the Settings button as
+  // the primary "tap a button" target. Tapping it opens the menu;
+  // tapping Settings inside opens the Settings modal. Both legs of
+  // the touch path are exercised here.
   await seedState(page);
-  const settingsBtn = page.getByTestId('settings-button');
-  const box = await settingsBtn.boundingBox();
-  if (!box) throw new Error('settings-button has no bounding box');
+  const hamburger = page.getByTestId('hamburger-button');
+  const box = await hamburger.boundingBox();
+  if (!box) throw new Error('hamburger-button has no bounding box');
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.getByTestId('hamburger-menu')).toBeVisible();
+  const settingsBtn = page.getByTestId('settings-button');
+  const sBox = await settingsBtn.boundingBox();
+  if (!sBox) throw new Error('settings-button has no bounding box');
+  await page.touchscreen.tap(sBox.x + sBox.width / 2, sBox.y + sBox.height / 2);
   await expect(page.getByTestId('settings-panel')).toBeVisible();
+});
+
+test('iPad touch: hamburger button meets the 44 px touch-target minimum (ADR-0014)', async ({
+  page,
+}) => {
+  await seedState(page);
+  const box = await page.getByTestId('hamburger-button').boundingBox();
+  expect(box, 'hamburger-button should have a bounding box').not.toBeNull();
+  expect(box!.width, 'hamburger-button width').toBeGreaterThanOrEqual(44);
+  expect(box!.height, 'hamburger-button height').toBeGreaterThanOrEqual(44);
 });
 
 test('iPad touch: every interactive hit area meets the 44 px minimum', async ({ page }) => {

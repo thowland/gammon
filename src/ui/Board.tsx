@@ -12,6 +12,7 @@ import {
 import { type PointIndex, type Position, isPointIndex, isPosition } from '../rules/board';
 import { legalDestinationsFrom } from '../rules/moves';
 import { GRADIENT_IDS } from '../themes';
+import { traditionalColors as colors } from '../themes/traditional';
 import { useGameDispatch, useGameState } from './GameProvider';
 import { Bar } from './Bar';
 import { BoardDefs } from './BoardDefs';
@@ -30,6 +31,7 @@ import {
   POINT_HEIGHT,
   POINT_WIDTH,
   TOP_MARGIN,
+  pointGeometry,
 } from './layout';
 
 /** Distance in CSS px the pointer must move before we consider it a drag. */
@@ -442,7 +444,31 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
 
       <Bar bar={state.board.bar} selected={state.selection === 'bar'} />
 
-      <DiceTray dice={state.dice} previousDice={state.previousDice} />
+      <DiceTray dice={state.dice} side={state.sideToMove} />
+
+      {/*
+        Legal-target overlay — Sprint 11 fit-and-finish (ADR-0014).
+
+        Tall stacks of checkers (e.g. point 6 with 5) are rendered
+        AFTER the per-`Point` legal-target ring, so the ring was
+        getting visually occluded. We render an overlay layer here in
+        document order — after Bar / DiceTray and after the
+        per-`Point` rings — so the indicator sits on top of any stack.
+
+        `pointer-events="none"` keeps clicks falling through to the
+        underlying point hit-area. The overlay carries the same
+        `data-testid="legal-target-{n}"` selector used by tests so
+        existing assertions still find a ring per legal target.
+      */}
+      {state.selection !== null && legalTargets.size > 0 ? (
+        <g data-testid="legal-targets-overlay" pointerEvents="none">
+          {Array.from(legalTargets).map((pos) =>
+            typeof pos === 'number' ? (
+              <LegalTargetRing key={`lt-${pos}`} index={pos as PointIndex} />
+            ) : null
+          )}
+        </g>
+      ) : null}
 
       {/* Turn-handoff glow ring — Sprint 9.
           A soft rectangular outline drawn around the half belonging to
@@ -677,6 +703,34 @@ function OffHitArea({
       aria-pressed={selected}
       onKeyDown={(e) => onKeyDown(e, 'off')}
       className="gammon-point-hit"
+    />
+  );
+}
+
+/**
+ * Top-level legal-target ring overlay (ADR-0014).
+ *
+ * Drawn in document order AFTER all checker stacks so the ring is
+ * never occluded by a tall stack (e.g. point 6 with 5 checkers).
+ * Geometry mirrors the original `Point.tsx` ring exactly so the
+ * pixel position is unchanged from before — only the layering moved.
+ *
+ * The wrapping `<g data-testid="legal-targets-overlay">` carries
+ * `pointer-events="none"` so clicks fall through to the underlying
+ * point hit-area.
+ */
+function LegalTargetRing({ index }: { readonly index: PointIndex }): ReactElement {
+  const geom = pointGeometry(index);
+  return (
+    <circle
+      cx={geom.centerX}
+      cy={(geom.baseY + geom.tipY) / 2}
+      r={CHECKER_RADIUS / 2}
+      fill={colors.accent.legalTarget}
+      opacity={0.55}
+      pointerEvents="none"
+      data-testid={`legal-target-${index}`}
+      data-legal-target-overlay="true"
     />
   );
 }

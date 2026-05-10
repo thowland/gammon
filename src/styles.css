@@ -31,6 +31,31 @@
   --gammon-page-bg-start: #1f2c20;
   --gammon-page-bg-end: #0d1410;
 
+  /* ADR-0014: spacing scale used by the primary actions strip,
+     hamburger menu, and right-column section gaps. Names mirror the
+     `--gammon-anim-*` precedent. */
+  --gammon-space-xs: 4px;
+  --gammon-space-sm: 8px;
+  --gammon-space-md: 12px;
+  --gammon-space-lg: 16px;
+
+  /* ADR-0014 — primary action button sizing. The 56 px height
+     matches a comfortable thumb landing on iPad and stays under a
+     standard browser bookmark bar; the 120 px width gives the labels
+     room to breathe at 18 px. iPad (≤ 1279 px) drops to 112 × 48. */
+  --gammon-primary-button-w: 120px;
+  --gammon-primary-button-h: 56px;
+  --gammon-primary-button-w-ipad: 112px;
+  --gammon-primary-button-h-ipad: 48px;
+  --gammon-primary-strip-h: 56px;
+  --gammon-primary-strip-h-ipad: 48px;
+
+  /* ADR-0014 — hamburger trigger and right-column sizing. */
+  --gammon-hamburger-size: 44px;
+  --gammon-side-min-width: 260px;
+  --gammon-side-min-width-ipad: 240px;
+  --gammon-turn-indicator-h: 64px;
+
   /* Font stacks (mirror themes/traditional.ts). */
   --gammon-font-serif:
     'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', 'Hoefler Text', Palatino, Georgia, serif;
@@ -130,10 +155,17 @@ button:disabled {
   width: min(100vw, calc(100vh * var(--stage-aspect-w) / var(--stage-aspect-h)));
   height: min(100vh, calc(100vw * var(--stage-aspect-h) / var(--stage-aspect-w)));
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(220px, 1fr);
-  grid-template-rows: auto 1fr;
+  /* ADR-0014: bumped side-column min from 220 → 260 (240 on iPad via
+     a media query below) to comfortably fit the new turn indicator,
+     hamburger row, and fixed-height move log. */
+  grid-template-columns: minmax(0, 3fr) minmax(var(--gammon-side-min-width), 1fr);
+  /* ADR-0014: a new "primary actions" row sits between the page
+     heading and the board+side area — the Roll/Done strip above the
+     board column, the hamburger anchor over the right column. */
+  grid-template-rows: auto var(--gammon-primary-strip-h) 1fr;
   grid-template-areas:
     'header  header'
+    'actions side-top'
     'board   side';
   gap: 10px;
   padding: 12px;
@@ -141,15 +173,45 @@ button:disabled {
   background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.25) 100%);
 }
 
+@media (max-width: 1279px) {
+  .gammon-stage-inner {
+    grid-template-columns: minmax(0, 3fr) minmax(var(--gammon-side-min-width-ipad), 1fr);
+    grid-template-rows: auto var(--gammon-primary-strip-h-ipad) 1fr;
+  }
+}
+
 .gammon-heading {
   grid-area: header;
 }
 
+.gammon-primary-actions {
+  grid-area: actions;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gammon-space-lg);
+  padding: var(--gammon-space-xs) 0;
+}
+
+@media (max-width: 1279px) {
+  .gammon-primary-actions {
+    gap: var(--gammon-space-md);
+  }
+}
+
+.gammon-side-top {
+  grid-area: side-top;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  position: relative;
+}
+
 .gammon-side {
   grid-area: side;
-  display: grid;
-  grid-template-rows: auto 1fr auto;
-  gap: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gammon-space-sm);
   min-height: 0;
 }
 
@@ -174,22 +236,183 @@ button:disabled {
   border-radius: 6px;
 }
 
-.gammon-sidetop {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+/* ---------- Primary actions strip (ADR-0014) ---------------------- */
+
+.gammon-primary-button {
+  width: var(--gammon-primary-button-w);
+  height: var(--gammon-primary-button-h);
+  background: linear-gradient(180deg, #d4af75, #a07a3e);
+  color: #1a1208;
+  border: 1px solid #5a3a18;
+  border-radius: 8px;
+  font-family: var(--gammon-font-sans);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition:
+    background 120ms ease-out,
+    transform 80ms ease-out;
 }
 
-.gammon-sidemid {
-  min-height: 0;
-  overflow: hidden;
-  display: flex;
+@media (max-width: 1279px) {
+  .gammon-primary-button {
+    width: var(--gammon-primary-button-w-ipad);
+    height: var(--gammon-primary-button-h-ipad);
+    font-size: 17px;
+  }
 }
 
-.gammon-sidebot {
+.gammon-primary-button:hover:not(:disabled) {
+  background: linear-gradient(180deg, #e8c388, #b58a48);
+}
+
+.gammon-primary-button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.gammon-primary-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+/* ---------- Hamburger trigger and menu (ADR-0014) ----------------- */
+
+.gammon-hamburger-button {
+  width: var(--gammon-hamburger-size);
+  height: var(--gammon-hamburger-size);
+  background: transparent;
+  border: 1px solid rgba(216, 197, 160, 0.18);
+  border-radius: 6px;
+  padding: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: #d8c5a0;
+}
+
+.gammon-hamburger-button:hover {
+  background: rgba(244, 211, 94, 0.08);
+}
+
+.gammon-hamburger-button[aria-expanded='true'] {
+  background: rgba(244, 211, 94, 0.14);
+}
+
+.gammon-hamburger-icon {
+  width: 24px;
+  height: 24px;
+  fill: currentColor;
+  pointer-events: none;
+}
+
+.gammon-menu {
+  position: absolute;
+  top: calc(var(--gammon-hamburger-size) + 4px);
+  right: 0;
+  min-width: 260px;
+  max-width: 320px;
+  background: linear-gradient(180deg, rgba(40, 30, 18, 0.92), rgba(20, 14, 8, 0.92));
+  border: 1px solid rgba(216, 197, 160, 0.3);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+  padding: 4px 0;
+  z-index: 60;
+  color: #f0e6d2;
+}
+
+.gammon-menu-divider {
+  border-top: 1px solid rgba(216, 197, 160, 0.18);
+  margin: 4px 0;
+  height: 0;
+}
+
+.gammon-menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: none;
+  background: transparent;
+  color: #f0e6d2;
+  font: inherit;
+  font-family: var(--gammon-font-sans);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gammon-menu-item:hover:not([aria-disabled='true']) {
+  background: rgba(244, 211, 94, 0.1);
+}
+
+.gammon-menu-item:active:not([aria-disabled='true']) {
+  background: rgba(244, 211, 94, 0.2);
+}
+
+.gammon-menu-item[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.gammon-menu-item[aria-pressed='true']::after,
+.gammon-menu-item[aria-checked='true']::after {
+  content: 'on';
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: #f4d35e;
+  text-transform: uppercase;
+}
+
+/* ---------- Turn indicator (ADR-0014) ----------------------------- */
+
+.gammon-turn-indicator {
+  height: var(--gammon-turn-indicator-h);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(216, 197, 160, 0.22);
+  border-radius: 8px;
+  padding: 0 12px;
+  font-family: var(--gammon-font-serif);
+  font-size: 22px;
+  font-weight: 600;
+  color: #f0e6d2;
+  text-align: center;
+  background: linear-gradient(180deg, rgba(40, 30, 18, 0.5), rgba(20, 14, 8, 0.5));
+}
+
+@media (max-width: 1279px) {
+  .gammon-turn-indicator {
+    font-size: 20px;
+  }
+}
+
+.gammon-turn-indicator[data-turn='human'] {
+  background: linear-gradient(180deg, rgba(168, 216, 168, 0.12), rgba(40, 30, 18, 0.5));
+}
+
+.gammon-turn-indicator[data-turn='ai'] {
+  background: linear-gradient(180deg, rgba(216, 168, 168, 0.12), rgba(40, 30, 18, 0.5));
+}
+
+.gammon-turn-indicator[data-turn='over'] {
+  background: linear-gradient(180deg, rgba(244, 211, 94, 0.15), rgba(40, 30, 18, 0.5));
+}
+
+.gammon-turn-indicator-danced {
+  font-size: 13px;
+  font-style: italic;
+  color: #ffaa88;
+  margin-top: 4px;
+  font-family: var(--gammon-font-sans);
+  font-weight: 400;
 }
 
 /* App heading — small, framed, off to the corner. */
@@ -291,10 +514,13 @@ button:disabled {
   font-style: italic;
 }
 
-/* Move log fills the remaining column height and scrolls. */
+/* Move log fills the remaining column height and scrolls. ADR-0014:
+   no longer collapsible from the UI (the Settings toggle still hides
+   it). Min-height ensures the player has a useful ~200 px window even
+   on small displays; flex: 1 lets the log grow on tall viewports. */
 .move-log {
   flex: 1;
-  min-height: 0;
+  min-height: 200px;
   display: flex;
   flex-direction: column;
 }
@@ -313,11 +539,20 @@ button:disabled {
   overflow-y: auto;
   flex: 1;
   font-variant-numeric: tabular-nums;
-  font-size: 12px;
+  font-size: 13px;
+}
+
+.move-log-list:focus {
+  outline: none;
+}
+
+.move-log-list:focus-visible {
+  outline: 3px solid #f4d35e;
+  outline-offset: 2px;
 }
 
 .move-log-entry {
-  padding: 2px 0;
+  padding: 4px 0;
   border-bottom: 1px solid rgba(216, 197, 160, 0.08);
 }
 

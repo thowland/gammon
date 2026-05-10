@@ -156,10 +156,11 @@ test('initial board renders with 15+15 starting checkers', async ({ page }) => {
 });
 
 test('roll updates the dice display', async ({ page }) => {
-  const die1 = page.getByTestId('die-1');
-  await expect(die1).toHaveAttribute('data-die-value', '');
+  // ADR-0014: dice render nothing while `dice === null`. After Roll
+  // is clicked, die-1 / die-2 appear with their rolled values.
+  await expect(page.getByTestId('die-1')).toHaveCount(0);
   await page.getByTestId('roll-button').click();
-  await expect(die1).toHaveAttribute('data-die-value', /^[1-6]$/);
+  await expect(page.getByTestId('die-1')).toHaveAttribute('data-die-value', /^[1-6]$/);
   await expect(page.getByTestId('die-2')).toHaveAttribute('data-die-value', /^[1-6]$/);
 });
 
@@ -336,12 +337,15 @@ test('Sprint 4 — rolling on a closed-board dance immediately ends the turn', a
   });
 
   // After the AI dances, side becomes white and the notice surfaces.
-  await expect(page.getByTestId('side-to-move')).toContainText('white');
+  // ADR-0014: TurnIndicator's user-facing text is "Your turn"; the raw
+  // side identifier lives on the `data-side` attribute.
+  await expect(page.getByTestId('side-to-move')).toHaveAttribute('data-side', 'white');
   await expect(page.getByTestId('danced-notice')).toBeVisible();
   await expect(page.getByTestId('danced-notice')).toHaveAttribute('data-danced-side', 'black');
-  // Dice display reset to placeholder (data-die-value is empty after a dance).
-  await expect(page.getByTestId('die-1')).toHaveAttribute('data-die-value', '');
-  await expect(page.getByTestId('die-2')).toHaveAttribute('data-die-value', '');
+  // ADR-0014: dice render nothing while `dice === null` (after a
+  // dance). Both die elements should be gone from the DOM.
+  await expect(page.getByTestId('die-1')).toHaveCount(0);
+  await expect(page.getByTestId('die-2')).toHaveCount(0);
 });
 
 test('Sprint 5 — bearing off the 15th checker shows the GameOverPanel; New Game resets', async ({

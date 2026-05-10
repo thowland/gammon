@@ -118,9 +118,20 @@ test.beforeEach(async ({ page }) => {
   await page.reload();
 });
 
+/**
+ * Helper: open the hamburger menu so secondary actions are reachable.
+ * ADR-0014 moved Settings, Help, Resign, Show Moves, Undo, Reset Turn,
+ * New Match, and Stats into the hamburger menu.
+ */
+async function openMenu(page: Page): Promise<void> {
+  await page.getByTestId('hamburger-button').click();
+  await expect(page.getByTestId('hamburger-menu')).toBeVisible();
+}
+
 test('Settings: toggle pip count off, reload, stays off', async ({ page }) => {
   await seedState(page);
   await expect(page.getByTestId('pip-count')).toBeVisible();
+  await openMenu(page);
   await page.getByTestId('settings-button').click();
   await expect(page.getByTestId('settings-panel')).toBeVisible();
   await page.getByTestId('settings-pip-count').click();
@@ -137,6 +148,9 @@ test('Settings: toggle pip count off, reload, stays off', async ({ page }) => {
 test('Show Moves: toggle on, overlay visible; toggle off, gone', async ({ page }) => {
   await seedState(page, { d1: 1, d2: 4 });
   await expect(page.getByTestId('show-moves-overlay')).toHaveCount(0);
+  // Show Moves is a toggle inside the menu — toggling it keeps the
+  // menu open (UXD §D.1) so the user sees the state change.
+  await openMenu(page);
   await page.getByTestId('show-moves-button').click();
   await expect(page.getByTestId('show-moves-overlay')).toBeVisible();
   await page.getByTestId('show-moves-button').click();
@@ -149,6 +163,7 @@ test('Resign mid-game: confirm, scoreboard updates, game-over panel surfaces', a
   await expect(page.getByTestId('scoreboard-white')).toHaveAttribute('data-score', '0');
   await expect(page.getByTestId('scoreboard-black')).toHaveAttribute('data-score', '0');
   // Click Resign -> dialog appears.
+  await openMenu(page);
   await page.getByTestId('resign-button').click();
   await expect(page.getByTestId('resign-dialog')).toBeVisible();
   // Confirm resign.
@@ -162,6 +177,7 @@ test('Resign mid-game: confirm, scoreboard updates, game-over panel surfaces', a
 
 test('Resign cancel keeps game in progress', async ({ page }) => {
   await seedState(page);
+  await openMenu(page);
   await page.getByTestId('resign-button').click();
   await page.getByTestId('resign-cancel-button').click();
   await expect(page.getByTestId('resign-dialog')).toHaveCount(0);
@@ -193,6 +209,7 @@ test('Move log entry appears after a committed turn with expected notation', asy
 test('Help button opens the rules-help modal', async ({ page }) => {
   await seedState(page);
   await expect(page.getByTestId('rules-help')).toHaveCount(0);
+  await openMenu(page);
   await page.getByTestId('help-button').click();
   await expect(page.getByTestId('rules-help')).toBeVisible();
   await page.getByTestId('rules-help-close-button').click();

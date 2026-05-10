@@ -83,12 +83,22 @@ export interface ThemeColors {
     readonly turnGlowHuman: string;
     readonly turnGlowAi: string;
   };
-  /** Dice — white with black pips, drop shadow. */
+  /** Dice — colour-coded by the side that rolled them. */
   readonly dice: {
-    readonly start: string;
-    readonly end: string;
-    readonly pip: string;
-    readonly border: string;
+    /** Ivory die — white player. */
+    readonly white: {
+      readonly start: string;
+      readonly end: string;
+      readonly pip: string;
+      readonly border: string;
+    };
+    /** Dark walnut die — black player. */
+    readonly black: {
+      readonly start: string;
+      readonly end: string;
+      readonly pip: string;
+      readonly border: string;
+    };
   };
 }
 
@@ -109,7 +119,19 @@ export const GRADIENT_IDS = {
   checkerWhite: 'g-checker-white',
   checkerBlack: 'g-checker-black',
   offTray: 'g-off-tray',
+  /**
+   * Ivory die gradient (the white player's dice). Same family as the
+   * existing dice — kept under this id for compatibility with any
+   * non-test consumers.
+   */
   dice: 'g-dice',
+  /**
+   * Dark walnut die gradient (the black player's dice). Derived from
+   * the same `checker.black` highlight/mid family — same wood tone as
+   * the dark checkers, slightly brighter so the pips read at die
+   * scale.
+   */
+  diceDark: 'g-dice-dark',
 } as const;
 
 /** Filter ids — used for soft drop-shadows on checkers and dice. */
@@ -179,10 +201,26 @@ export const traditionalColors: ThemeColors = {
     turnGlowAi: '#d8a8a8',
   },
   dice: {
-    start: '#fdfdfb',
-    end: '#e8e4d8',
-    pip: '#1a1208',
-    border: '#3a2a18',
+    // White player's dice — ivory body, dark pips. (Same values as the
+    // pre-refactor single dice family; kept under `white` so existing
+    // tokens can be referenced by name now that there are two flavours.)
+    white: {
+      start: '#fdfdfb',
+      end: '#e8e4d8',
+      pip: '#1a1208',
+      border: '#3a2a18',
+    },
+    // Black player's dice — dark walnut body, cream pips. The body
+    // tones derive from `checker.black.highlight` and `checker.black.mid`
+    // (the same walnut family as the dark checkers) so the colour-coding
+    // reads as "the dark side rolled these"; the pips use the white
+    // checker label tone (`#f0d9b5`) for AAA contrast on the dark body.
+    black: {
+      start: '#5a3a22', // = checker.black.highlight
+      end: '#3a2210', //  = checker.black.mid
+      pip: '#f0d9b5', //  = checker.black.label / point.lightTop family
+      border: '#0a0502', // = checker.black.rim
+    },
   },
 };
 

@@ -54,9 +54,34 @@ describe('Board: tap-to-show-legal-destinations', () => {
     // Some clearly-illegal positions are NOT marked.
     expect(screen.getByTestId('position-22').getAttribute('data-legal-target')).toBe('false');
     expect(screen.getByTestId('position-12').getAttribute('data-legal-target')).toBe('false');
-    // The visible legal-target ring renders for every legal target.
+    // The visible legal-target ring renders for every legal target —
+    // ADR-0014 moved this to a top-level overlay so tall stacks
+    // (point 6 starts with 5 checkers) don't occlude it.
     expect(screen.queryByTestId('legal-target-23')).not.toBeNull();
     expect(screen.queryByTestId('legal-target-20')).not.toBeNull();
+    // The overlay group is present and pointer-events: none.
+    const overlay = screen.queryByTestId('legal-targets-overlay');
+    expect(overlay).not.toBeNull();
+    expect(overlay?.getAttribute('pointer-events')).toBe('none');
+  });
+
+  it('legal-target ring renders ABOVE tall checker stacks (ADR-0014 z-index fix)', () => {
+    // Pick a roll that makes point 6 a legal destination from point
+    // 8 (8 -> 6 via die 2). Point 6 starts with 5 white checkers — a
+    // tall stack that previously occluded the legal-target ring when
+    // it lived inside the point's <g>. After the overlay refactor
+    // the ring sits in document order AFTER the point's stack so the
+    // SVG paint order draws it on top.
+    renderWithDice(2, 5);
+    const source = screen.getByTestId('hit-8');
+    fireEvent.pointerDown(source, { pointerId: 1, button: 0 });
+    fireEvent.pointerUp(source, { pointerId: 1, button: 0 });
+    const ring = screen.queryByTestId('legal-target-6');
+    expect(ring).not.toBeNull();
+    // The ring is a child of the legal-targets-overlay <g>.
+    const overlay = screen.getByTestId('legal-targets-overlay');
+    expect(overlay.contains(ring!)).toBe(true);
+    expect(ring?.getAttribute('data-legal-target-overlay')).toBe('true');
   });
 
   it('clears highlights when the selection is cancelled', () => {

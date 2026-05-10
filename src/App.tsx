@@ -1,28 +1,25 @@
 import { useCallback, useEffect, useState, type ReactElement } from 'react';
 import { Board } from './ui/Board';
-import { Controls } from './ui/Controls';
 import { GameOverPanel } from './ui/GameOverPanel';
 import { GameProvider, useGameDispatch, useGameState } from './ui/GameProvider';
+import { HamburgerMenu } from './ui/HamburgerMenu';
 import { MoveLog } from './ui/MoveLog';
 import { PipCount } from './ui/PipCount';
+import { PrimaryActions } from './ui/PrimaryActions';
 import { ResignDialog } from './ui/ResignDialog';
 import { RulesHelp } from './ui/RulesHelp';
 import { Scoreboard } from './ui/Scoreboard';
-import { SettingsPanel } from './ui/SettingsPanel';
+import { SettingsPanel, type SettingsSection } from './ui/SettingsPanel';
+import { TurnIndicator } from './ui/TurnIndicator';
 
 /**
  * Root composition.
  *
- * Sprint 8 introduces a handful of overlay UIs (settings, help,
- * resign confirmation, move-log side panel) that need ephemeral
- * open/closed state. These are tracked in App-local React state
- * rather than the persistent `GameState` because their visibility
- * is purely a UI concern (closing a dialog should not be persisted
- * across reloads).
- *
- * Show Moves is also App-local so the parent can flip it off
- * automatically the next time the human commits a move (the
- * `useEffect` watcher below — covered by tests).
+ * Sprint 11 fit-and-finish (ADR-0014): the right column gained a
+ * dedicated `<TurnIndicator />` at the top and a `<HamburgerMenu />`
+ * for rarely-used actions. The Roll / Done buttons now live in their
+ * own primary-actions strip above the board. See
+ * `docs/design/button-panel-refactor.md` for the full layout spec.
  */
 export function App(): ReactElement {
   return (
@@ -37,12 +34,25 @@ function AppShell(): ReactElement {
   const dispatch = useGameDispatch();
   const [showMoves, setShowMoves] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('game');
   const [helpOpen, setHelpOpen] = useState(false);
   const [resignOpen, setResignOpen] = useState(false);
 
   const toggleShowMoves = useCallback(() => setShowMoves((v) => !v), []);
-  const openSettings = useCallback(() => setSettingsOpen(true), []);
-  const closeSettings = useCallback(() => setSettingsOpen(false), []);
+  const openSettings = useCallback(() => {
+    setSettingsSection('game');
+    setSettingsOpen(true);
+  }, []);
+  const openStats = useCallback(() => {
+    setSettingsSection('stats');
+    setSettingsOpen(true);
+  }, []);
+  const closeSettings = useCallback(() => {
+    setSettingsOpen(false);
+    // Reset the requested section so a subsequent open from the menu
+    // lands on the default 'game' section unless explicitly retargeted.
+    setSettingsSection('game');
+  }, []);
   const openHelp = useCallback(() => setHelpOpen(true), []);
   const closeHelp = useCallback(() => setHelpOpen(false), []);
   const openResign = useCallback(() => setResignOpen(true), []);
@@ -66,40 +76,40 @@ function AppShell(): ReactElement {
   return (
     <main className="app">
       {/*
-        Sprint 9 layout: a single fixed-aspect "stage" that fills the
-        viewport and gracefully letterboxes on portrait. Inside the
-        stage, a 2-column grid puts the SVG board on the left (taking
-        ~3/4 of the width) and the side panel (scoreboard, pip count,
-        move log, controls) on the right. PRD §3.8.
+        Sprint 11 layout: the stage now has THREE rows — heading,
+        primary-actions strip + hamburger anchor, then board + side
+        column. The board column gets the strip; the right column
+        gets the hamburger icon (top-right).
       */}
       <div className="gammon-stage">
         <div className="gammon-stage-inner">
           <h1 className="gammon-heading">Gammon</h1>
+          <div className="gammon-primary-actions">
+            <PrimaryActions />
+          </div>
+          <div className="gammon-side-top">
+            <HamburgerMenu
+              showMoves={showMoves}
+              onToggleShowMoves={toggleShowMoves}
+              onOpenSettings={openSettings}
+              onOpenStats={openStats}
+              onOpenHelp={openHelp}
+              onResign={openResign}
+            />
+          </div>
           <div className="gammon-board-area">
             <Board showMoves={showMoves} />
           </div>
           <div className="gammon-side">
-            <div className="gammon-sidetop">
-              <Scoreboard />
-              <PipCount />
-            </div>
-            <div className="gammon-sidemid">
-              <MoveLog />
-            </div>
-            <div className="gammon-sidebot">
-              <Controls
-                showMoves={showMoves}
-                onToggleShowMoves={toggleShowMoves}
-                onOpenSettings={openSettings}
-                onOpenHelp={openHelp}
-                onResign={openResign}
-              />
-            </div>
+            <TurnIndicator />
+            <Scoreboard />
+            <PipCount />
+            <MoveLog />
           </div>
         </div>
       </div>
       <GameOverPanel />
-      <SettingsPanel open={settingsOpen} onClose={closeSettings} />
+      <SettingsPanel open={settingsOpen} onClose={closeSettings} defaultSection={settingsSection} />
       <RulesHelp open={helpOpen} onClose={closeHelp} />
       <ResignDialog open={resignOpen} onConfirm={confirmResign} onCancel={closeResign} />
     </main>

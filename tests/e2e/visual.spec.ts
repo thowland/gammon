@@ -90,12 +90,18 @@ test('checkers render as gradient-filled discs (not solid hex)', async ({ page }
 });
 
 test('dice tumble class fires on a fresh roll', async ({ page }) => {
-  // Pre-roll: no tumble class (or empty value, but no tumbling).
-  await expect(page.getByTestId('die-1')).not.toHaveClass(/tumbling/);
-  // Click Roll.
+  // ADR-0014: pre-roll, no die element renders at all (no
+  // placeholder rect or "–"). The tumble class only appears after the
+  // dice materialise on Roll click.
+  await expect(page.getByTestId('die-1')).toHaveCount(0);
   await page.getByTestId('roll-button').click();
-  // After roll, the die has the tumbling class for the duration of
-  // the animation. We check shortly after the click — Playwright's
-  // default timeout makes this non-flaky.
   await expect(page.getByTestId('die-1')).toHaveClass(/tumbling/, { timeout: 1000 });
+});
+
+test('dice colour-code by the side that rolled them (ADR-0014)', async ({ page }) => {
+  // White's roll fills the body with the ivory `g-dice` gradient.
+  await page.getByTestId('roll-button').click();
+  const fill = await page.getByTestId('die-1').locator('rect').getAttribute('fill');
+  expect(fill).toBe('url(#g-dice)');
+  await expect(page.getByTestId('die-1')).toHaveAttribute('data-side', 'white');
 });

@@ -230,10 +230,11 @@ describe('AI driver: rolls dice on its turn', () => {
       </GameProvider>
     );
     // Wait until the AI has finished its turn (sideToMove === white).
+    // ADR-0014: TurnIndicator's text is "Your turn"; the raw side
+    // identifier lives on `data-side`.
     await waitFor(
       () => {
-        const sideText = screen.getByTestId('side-to-move').textContent;
-        expect(sideText).toContain('white');
+        expect(screen.getByTestId('side-to-move').getAttribute('data-side')).toBe('white');
       },
       { timeout: 2000 }
     );

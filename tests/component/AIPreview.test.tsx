@@ -77,9 +77,11 @@ describe('AI move-preview cue (ADR-0013)', () => {
 
     // Wait until the AI eventually finishes its turn — sideToMove flips
     // back to white. By then the preview must be cleared.
+    // ADR-0014: TurnIndicator's user-facing text is "Your turn"; the
+    // raw side identifier lives on `data-side`.
     await waitFor(
       () => {
-        expect(screen.getByTestId('side-to-move').textContent).toContain('white');
+        expect(screen.getByTestId('side-to-move').getAttribute('data-side')).toBe('white');
       },
       { timeout: 5000 }
     );

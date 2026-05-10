@@ -94,37 +94,26 @@ describe('Sprint 9 — board defs and gradients', () => {
 });
 
 describe('Sprint 9 — dice tumble', () => {
-  it('a freshly-rolled die carries the tumbling class', async () => {
+  it('a freshly-rolled die carries the tumbling class (and no die renders before roll)', async () => {
+    // ADR-0014: before a roll, the dice tray renders no die elements
+    // at all (no placeholder rect or "–"). After mounting with rolled
+    // dice we expect die-1/die-2 to materialise.
     const storage = new MemoryStorage();
     render(
       <GameProvider rng={seededRng(1)} storage={storage} aiMoveDelayMs={0}>
         <Board />
       </GameProvider>
     );
-    // Before roll, the die is empty and should NOT be tumbling.
-    let die1 = screen.getByTestId('die-1');
-    expect(die1.classList.contains('tumbling')).toBe(false);
-    // Roll dispatched via a button — but Board doesn't render Controls
-    // here. Instead we trigger the same effect by mounting a fresh
-    // provider with rolled dice.
+    expect(screen.queryByTestId('die-1')).toBeNull();
     const storage2 = new MemoryStorage();
     const initial = withRolledDice(3, 4);
-    const { unmount } = render(
+    render(
       <GameProvider rng={seededRng(1)} storage={storage2} initialState={initial} aiMoveDelayMs={0}>
         <Board />
       </GameProvider>
     );
-    // The fresh-mount path doesn't transition null -> value (initial
-    // state already has dice), so we test the transition by mounting
-    // without dice and dispatching internally. Easiest: mount and then
-    // re-render with a dice value via key-prop remount above. We have
-    // already triggered both render paths; just check both dice are
-    // displayed with their value.
     const dies = screen.getAllByTestId('die-1');
     expect(dies.length).toBeGreaterThan(0);
-    unmount();
-    die1 = screen.getByTestId('die-1');
-    // Original (no-dice) board still asserts the empty placeholder.
-    expect(die1.getAttribute('data-die-value')).toBe('');
+    expect(dies[0]!.getAttribute('data-die-value')).toBe('3');
   });
 });

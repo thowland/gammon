@@ -218,15 +218,22 @@ test('scoreboard updates after the first game in a multi-game match (Continue)',
 
 test('match-length selector is disabled once the match has started', async ({ page }) => {
   // Simulate a match where one game has already finished.
+  // ADR-0014: the match-length selector lives only in the Settings
+  // modal now (the `Controls.tsx` quick-access copy was removed).
   await seedState(page, {
     matchTarget: 7,
     matchScore: { white: 1, black: 0 },
   });
-  const select = page.getByTestId('match-length-select');
+  await page.getByTestId('hamburger-button').click();
+  await page.getByTestId('settings-button').click();
+  await expect(page.getByTestId('settings-panel')).toBeVisible();
+  const select = page.getByTestId('settings-match-length');
   await expect(select).toBeDisabled();
 });
 
 test('match-length selector is enabled before any game has finished', async ({ page }) => {
   await seedState(page);
-  await expect(page.getByTestId('match-length-select')).toBeEnabled();
+  await page.getByTestId('hamburger-button').click();
+  await page.getByTestId('settings-button').click();
+  await expect(page.getByTestId('settings-match-length')).toBeEnabled();
 });

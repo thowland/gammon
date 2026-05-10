@@ -69,10 +69,15 @@ describe('Board: starting position render', () => {
     expect(blacks.length).toBe(15);
   });
 
-  it('mounts the dice tray with two dice', () => {
+  it('mounts the dice tray (empty before any roll)', () => {
+    // ADR-0014: when `dice === null` the tray renders nothing — no
+    // rect, no "–" placeholder. The wrapper <g> still exists so the
+    // layout slot is anchored. Once the player rolls, `die-1` /
+    // `die-2` materialise (covered by the Roll-button test below).
     renderApp();
-    expect(screen.getByTestId('die-1')).toBeInTheDocument();
-    expect(screen.getByTestId('die-2')).toBeInTheDocument();
+    expect(screen.getByTestId('dice-tray')).toBeInTheDocument();
+    expect(screen.queryByTestId('die-1')).toBeNull();
+    expect(screen.queryByTestId('die-2')).toBeNull();
   });
 
   it('mounts every numbered point as a hit-testable group', () => {
@@ -87,9 +92,10 @@ describe('Board: starting position render', () => {
 
 describe('Roll button', () => {
   it('updates the dice display when clicked (deterministic via seeded RNG)', async () => {
+    // ADR-0014: dice render nothing while `dice === null`. After the
+    // Roll click, `die-1` / `die-2` appear with their rolled values.
     renderApp();
-    const die1 = screen.getByTestId('die-1');
-    expect(die1.getAttribute('data-die-value')).toBe('');
+    expect(screen.queryByTestId('die-1')).toBeNull();
     const user = userEvent.setup();
     await user.click(screen.getByTestId('roll-button'));
     const die1After = screen.getByTestId('die-1');

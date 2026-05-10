@@ -4,14 +4,7 @@ import { GRADIENT_IDS } from '../themes';
 import { traditionalColors as colors } from '../themes/traditional';
 import { useAIPreview } from './AIPreviewContext';
 import { Checker } from './Checker';
-import {
-  CHECKER_RADIUS,
-  POINT_HEIGHT,
-  POINT_WIDTH,
-  checkerStackY,
-  pointGeometry,
-  positionTestId,
-} from './layout';
+import { POINT_HEIGHT, POINT_WIDTH, checkerStackY, pointGeometry, positionTestId } from './layout';
 
 export interface PointProps {
   readonly index: PointIndex;
@@ -76,20 +69,14 @@ export function Point({ index, state, selected, legalTarget = false }: PointProp
         data-testid={`triangle-${index}`}
       />
       {/*
-        Legal-target ring — a halo at the base of the triangle so it
-        doesn't fight with stacked checkers.
+        Legal-target ring — moved to a top-level overlay group in
+        Board.tsx so it sits ABOVE all checker stacks (ADR-0014). Tall
+        stacks (e.g. point 6 with 5 checkers) were occluding the ring
+        when it was rendered as a child of the point. Document-order
+        layering is the cheapest fix; `pointer-events="none"` on the
+        overlay group keeps clicks falling through to this point's
+        hit-area.
       */}
-      {legalTarget ? (
-        <circle
-          cx={geom.centerX}
-          cy={(geom.baseY + geom.tipY) / 2}
-          r={CHECKER_RADIUS / 2}
-          fill={colors.accent.legalTarget}
-          opacity={0.55}
-          pointerEvents="none"
-          data-testid={`legal-target-${index}`}
-        />
-      ) : null}
       {/*
         AI move-preview overlay — ADR-0013.
 

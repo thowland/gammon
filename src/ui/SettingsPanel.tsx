@@ -7,11 +7,25 @@ import { useFocusTrap } from './useFocusTrap';
 /** Match-length options matching the Sprint 7 selector. */
 const MATCH_LENGTH_OPTIONS: readonly number[] = [1, 3, 5, 7, 9, 11];
 
+/**
+ * The named sections of the Settings modal that callers can deep-
+ * link into via `defaultSection`. ADR-0014: the hamburger menu's
+ * "Stats" item opens this modal scrolled to the stats section.
+ */
+export type SettingsSection = 'game' | 'display' | 'stats';
+
 export interface SettingsPanelProps {
   /** True iff the panel is open (rendered as a modal). */
   readonly open: boolean;
   /** Closes the panel. */
   readonly onClose: () => void;
+  /**
+   * Which section to scroll into view on open. Defaults to `'game'`
+   * (the topmost section). The hamburger menu's "Stats" item passes
+   * `'stats'` so the player lands directly on the stats list.
+   * ADR-0014, resolved Q1.
+   */
+  readonly defaultSection?: SettingsSection;
 }
 
 /**
@@ -34,7 +48,11 @@ export interface SettingsPanelProps {
  * Closing on Escape / outside-click is implemented inline rather
  * than via a portal/library — Phase 1 keeps the surface small.
  */
-export function SettingsPanel({ open, onClose }: SettingsPanelProps): ReactElement | null {
+export function SettingsPanel({
+  open,
+  onClose,
+  defaultSection = 'game',
+}: SettingsPanelProps): ReactElement | null {
   const state = useGameState();
   const dispatch = useGameDispatch();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -50,6 +68,22 @@ export function SettingsPanel({ open, onClose }: SettingsPanelProps): ReactEleme
 
   // Sprint 10: trap focus inside the dialog while it's open.
   useFocusTrap(dialogRef, open);
+
+  // ADR-0014 Q1: deep-link to a specific section when opened from a
+  // menu item that targets it (e.g. "Stats"). We scroll the matching
+  // <section id="settings-{section}"> into view on mount.
+  useEffect(() => {
+    if (!open) return;
+    if (defaultSection === 'game') return; // default — no scroll needed
+    const target = dialogRef.current?.querySelector<HTMLElement>(`#settings-${defaultSection}`);
+    if (target && typeof target.scrollIntoView === 'function') {
+      try {
+        target.scrollIntoView({ block: 'start', behavior: 'auto' });
+      } catch {
+        // ignore — jsdom may not implement smooth scroll
+      }
+    }
+  }, [open, defaultSection]);
 
   if (!open) return null;
 
@@ -85,7 +119,7 @@ export function SettingsPanel({ open, onClose }: SettingsPanelProps): ReactEleme
           </button>
         </div>
 
-        <section className="settings-section">
+        <section className="settings-section" id="settings-game">
           <h3>Game</h3>
           <label className="settings-row">
             <span>AI difficulty</span>
@@ -123,7 +157,7 @@ export function SettingsPanel({ open, onClose }: SettingsPanelProps): ReactEleme
           </label>
         </section>
 
-        <section className="settings-section">
+        <section className="settings-section" id="settings-display">
           <h3>Display</h3>
           <label className="settings-row">
             <span>Show pip count</span>
@@ -181,7 +215,7 @@ export function SettingsPanel({ open, onClose }: SettingsPanelProps): ReactEleme
           </div>
         </section>
 
-        <section className="settings-section">
+        <section className="settings-section" id="settings-stats">
           <h3>Stats</h3>
           <ul className="settings-stats-list" data-testid="settings-stats-list">
             {ALL_STRATEGY_IDS.map((id) => {

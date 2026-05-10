@@ -81,10 +81,20 @@ export function BoardDefs(): ReactElement {
         <stop offset="100%" stopColor={colors.checker.black.shadow} />
       </radialGradient>
 
-      {/* Dice — a subtle vertical gradient. */}
+      {/* Dice (white player) — ivory body, dark pips. Subtle vertical
+          gradient suggests a turned face catching light. */}
       <linearGradient id={GRADIENT_IDS.dice} x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stopColor={colors.dice.start} />
-        <stop offset="100%" stopColor={colors.dice.end} />
+        <stop offset="0%" stopColor={colors.dice.white.start} />
+        <stop offset="100%" stopColor={colors.dice.white.end} />
+      </linearGradient>
+
+      {/* Dice (black player) — dark walnut body, cream pips. Same
+          gradient shape as the ivory die so the visual silhouette
+          matches; only the colour changes. Drawn so the human can
+          tell at a glance "the AI just rolled these" by colour. */}
+      <linearGradient id={GRADIENT_IDS.diceDark} x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor={colors.dice.black.start} />
+        <stop offset="100%" stopColor={colors.dice.black.end} />
       </linearGradient>
 
       {/* Soft drop-shadow for checkers. SVG filter primitives — not

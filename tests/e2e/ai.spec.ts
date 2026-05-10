@@ -125,13 +125,18 @@ test.beforeEach(async ({ page }) => {
 
 test('Done button is disabled until all dice are used', async ({ page }) => {
   await seedState(page, { d1: 1, d2: 4 });
-  // Initially Done is disabled (legal moves remain).
+  // Initially Done is disabled (legal moves remain). Done lives in
+  // the new PrimaryActions strip and is directly visible.
   await expect(page.getByTestId('done-button')).toBeDisabled();
 });
 
 test('Undo button is disabled until an in-turn move has been made', async ({ page }) => {
   await seedState(page, { d1: 1, d2: 4 });
+  // ADR-0014: Undo lives in the hamburger menu now — open it first.
+  await page.getByTestId('hamburger-button').click();
   await expect(page.getByTestId('undo-button')).toBeDisabled();
+  // Close the menu to clear the way for the board click.
+  await page.keyboard.press('Escape');
 
   // Make a move; Undo becomes enabled.
   const source = page.getByTestId('hit-24');
@@ -143,9 +148,10 @@ test('Undo button is disabled until an in-turn move has been made', async ({ pag
   await expect(
     page.getByTestId('position-23').locator('[data-testid="checker-white"]')
   ).toHaveCount(1);
-  await expect(page.getByTestId('undo-button')).toBeEnabled();
 
-  // Click Undo — point 23 returns to empty, point 24 has 2 again.
+  // Open the menu again, click Undo.
+  await page.getByTestId('hamburger-button').click();
+  await expect(page.getByTestId('undo-button')).toBeEnabled();
   await page.getByTestId('undo-button').click();
   await expect(
     page.getByTestId('position-24').locator('[data-testid="checker-white"]')
@@ -176,7 +182,8 @@ test('Reset turn restores the start-of-turn state', async ({ page }) => {
   await expect(
     page.getByTestId('position-21').locator('[data-testid="checker-white"]')
   ).toHaveCount(1);
-  // Reset turn.
+  // Reset turn — ADR-0014: lives in the hamburger menu.
+  await page.getByTestId('hamburger-button').click();
   await page.getByTestId('reset-turn-button').click();
   await expect(
     page.getByTestId('position-24').locator('[data-testid="checker-white"]')
@@ -196,7 +203,11 @@ test('AI moves automatically when it is black turn', async ({ page }) => {
   // SLIDE 600 + HOLD ~343), so a 4-move turn takes ~4.8 s. The 20 s
   // ceiling comfortably absorbs the slower cadence without flake.
   await seedState(page, { side: 'black', humanSide: 'white', aiDifficulty: 'beginner' });
-  await expect(page.getByTestId('side-to-move')).toContainText('white', { timeout: 20000 });
+  // ADR-0014: TurnIndicator's user-facing text is "Your turn"; raw
+  // side identifier lives on `data-side`.
+  await expect(page.getByTestId('side-to-move')).toHaveAttribute('data-side', 'white', {
+    timeout: 20000,
+  });
 });
 
 test('Board does not accept clicks on the AI turn', async ({ page }) => {
@@ -223,5 +234,9 @@ test('Board does not accept clicks on the AI turn', async ({ page }) => {
   // assert. To make this deterministic across timing, just verify
   // the AI eventually hands control back. ADR-0013 (revised):
   // 1200 ms / move.
-  await expect(page.getByTestId('side-to-move')).toContainText('white', { timeout: 20000 });
+  // ADR-0014: TurnIndicator's user-facing text is "Your turn"; raw
+  // side identifier lives on `data-side`.
+  await expect(page.getByTestId('side-to-move')).toHaveAttribute('data-side', 'white', {
+    timeout: 20000,
+  });
 });
