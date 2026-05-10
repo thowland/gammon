@@ -263,3 +263,24 @@ A single pointer-event handler on the SVG root resolves which point or checker t
 - **Difficulty calibration.** The percentages in §3.2 are starting estimates. Real tuning requires playtesting once the heuristic is implemented; expect to revisit.
 - **Heuristic completeness.** "Strong but not world-class" is subjective. The heuristic set (pip count, blot exposure, point-making, prime-building, race vs. contact judgement, home-board priority) should be reviewed at the end of Phase 1 to decide whether Expert is strong enough or whether Phase 3 lookahead is warranted.
 - **Hosting choice.** Defer until Phase 1 build is ready; all candidates (Netlify / Cloudflare Pages / GitHub Pages) are equivalent for a static SPA.
+
+## Appendix A — Deviations from initial PRD (Phase 1 close)
+
+This appendix is added at the end of Sprint 11 to capture the small set of decisions that diverged from this PRD's original wording during implementation. The deviations are minor and the product still meets every Phase 1 acceptance criterion in §7.
+
+- **Package manager: npm, not pnpm.** §5.1 left tooling open; we picked npm. ADR-0002 documents the rationale (smaller dependency surface for a single-package project, fewer Husky/lint-staged compatibility surprises).
+- **State management: `useReducer` + Context, not Zustand.** §5.7 anticipated either; we went with React's built-ins. ADR-0003 captures the reasoning.
+- **Coordinate convention: white plays 24 → 1, bears off from 1..6.** §3.1 is direction-agnostic; we needed to commit. ADR-0004 documents the chosen convention; the rules engine, pip count, notation, and AI all share it.
+- **Bear-off convention: dedicated `bearOffMoves` generator, not an extension of `legalMoves`.** §3.1 specifies the rule; the implementation puts it in its own file (`src/rules/bearOff.ts`) and `legalMoves` appends bear-off moves when `canBearOff` is true. ADR-0006 captures the API placement.
+- **Cube placeholder shipped in Phase 1.** §3.10 defers cube logic to Phase 2; we landed `MatchState.cubeValue: 1` (literal type) and `applyGameResult`'s explicit `× cubeValue` multiplication during Sprint 7 so Phase 2 doesn't churn the persistence schema or the formula. ADR-0008.
+- **Show Moves overlay: arrows per *representative path*.** §3.4 says Show Moves displays "all legal moves." The rules engine deduplicates to *distinct resulting positions* and shows one path per — multiple paths to the same end-state would be visually identical. ADR-0009.
+- **No animation library.** §3.8 specifies "SVG transforms / CSS transitions; no physics engine." We confirmed no library was needed at all — the entire animation system is ~50 lines of CSS plus four constants in `src/themes/traditional.ts`. ADR-0011.
+- **Theme module shape.** §5.2 and §3.8 imply themes exist; we shipped the registry pattern (`src/themes/index.ts` + per-theme module) with `getThemeColors(theme)` so a Phase 2 high-contrast theme is a sibling-file drop-in. ADR-0011.
+- **Visual verification: computed-style assertions, not pixel snapshots.** Sprint 9 originally proposed Playwright screenshot diffs; we switched to computed-style checks (read `getComputedStyle(...).backgroundColor` and assert) because pixel snapshots are flaky across rendering backends. ADR-0011.
+- **Persistence schema bumped six times across sprints.** §5.6 specifies "schema-versioned, mismatch → discard." Current `SCHEMA_VERSION` is 6 (Sprint 8 / ADR-0009). Each bump is documented in the History block above `SCHEMA_VERSION` in `src/state/game.ts`.
+- **iPad-Safari e2e seeding via `addInitScript`.** §5.7 specifies the input pipeline; the e2e seeding mechanism was not specified. After a flake on the iPad-Safari profile during Sprint 8, we switched the seed mechanism from `setItem` + `reload` to `page.context().addInitScript(...)` (ADR-0010) to avoid a race against `GameProvider`'s mount-side `saveEffect`.
+- **Game-over panel introduced earlier than planned.** Sprint 5 added a polished `GameOverPanel` rather than the minimal placeholder originally scoped; the Sprint 8 plan had earmarked panel polish but the version that landed in Sprint 5 was good enough that Sprint 8 just kept it.
+- **Keyboard tab order.** §3.4/§3.9 specify keyboard navigation. The chosen order — point 24 → 1, then bar, then off — is captured in ADR-0012; a "logical" order that scans by side was considered and rejected.
+- **Dice fairness sample size.** §3.3 says "100 000 rolls." The integration test runs at exactly that size with seed 0; ADR-0012 records the choice.
+
+The full ADR set lives in `docs/decisions/` with a chronological index in `docs/decisions/log.md`.

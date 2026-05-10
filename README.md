@@ -1,69 +1,102 @@
 # Gammon
 
-A web-based, single-player backgammon game. Human vs. computer, three difficulty levels, ships as a static SPA with no backend, runs on desktop browsers and iPad. See [`PRD.md`](./PRD.md) for the full product spec and [`IMPLEMENTATION_PLAN.md`](./IMPLEMENTATION_PLAN.md) for the sprint plan.
+A web-based, single-player backgammon game. Human vs. computer, three difficulty levels, ships as a static SPA with no backend. Runs in evergreen desktop browsers and on iPad.
 
-This repo is currently at **Sprint 1 — Infrastructure**: project skeleton with all four test tiers wired and proven by trivial smoke tests.
+## What Gammon is
 
-## Stack
+Gammon is a polished single-player backgammon experience for players who already know the game and want a clean, non-cheating computer opponent of selectable strength. The full standard rules are enforced — hitting, bar entry, the closed-board dance, forced-higher-die, gammon and backgammon scoring, and overshoot bear-off. The board renders in SVG with smooth checker animations, accepts both pointer and keyboard input, and saves your match to `localStorage` between sessions. There is no backend, no account, and no network dependency once the app is loaded.
 
-- **Vite 5** + **React 19** + **TypeScript** (strict)
-- **Vitest** (unit, integration, component) + **React Testing Library** + **jsdom**
-- **Playwright** (e2e — desktop Chrome and iPad-Safari emulation)
-- **ESLint 9** flat config + **Prettier** + **husky** pre-commit (lint-staged + typecheck)
+## Project status
 
-## Prerequisites
+**Phase 1 is complete.** Every Phase 1 acceptance criterion in [`PRD.md`](./PRD.md) §7 is met: full rules engine, three AI strategies, click-and-drag-and-keyboard input, save/resume, match play, traditional theme, animations, dice fairness verified statistically.
 
-- Node **>= 18.19**
-- npm **>= 9**
+**Deferred to Phase 2:** the doubling cube (Crawford / Jacoby / take-drop), sound effects, and the high-contrast theme. The codebase carries a `cubeValue: 1` placeholder and a `soundEnabled` settings toggle so Phase 2 can land without churning persistence schemas. See [`PRD.md`](./PRD.md) §6 for phasing detail.
 
-## Setup
+## Key features (Phase 1)
+
+- Full backgammon rules engine: legal-move generation, hitting, bar entry, dance forfeit, must-use-max-dice, forced-higher-die, bear-off with overshoot, gammon / backgammon classification.
+- Three AI difficulty levels behind a common `AIStrategy` interface — Beginner, Intermediate, Expert (PRD §3.2).
+- Three input modalities — click-and-click, drag-and-drop, and full keyboard navigation — sharing one selection state machine.
+- **Show Moves** overlay: arrows showing every distinct legal resulting position for the current roll.
+- Save / resume: every committed turn persists to `localStorage`; closing and reopening the tab resumes mid-match.
+- Match play to a configurable target (default 7), with gammon (×2) and backgammon (×3) scoring.
+- Pip count, move log in standard backgammon notation, scoreboard, settings panel, rules help screen, resign with confirmation, per-difficulty stats.
+- Traditional wood-grain theme with smooth ~150 ms checker slides, dice tumble, and hit-to-bar animations. `prefers-reduced-motion` respected.
+- Verified-fair dice: `crypto.getRandomValues` in production, seedable PRNG in tests, χ² uniformity test in CI-equivalent.
+- Strict pure-modules architecture: `src/rules/`, `src/ai/`, `src/dice/`, `src/state/` are forbidden by ESLint from importing React, the DOM, or `localStorage`.
+
+(No screenshots are checked in; the SVG board has stable `data-testid` hooks that make headless capture easy if you want to add some.)
+
+## Quickstart
+
+**Prerequisites:** Node ≥ 18.19, npm ≥ 9.
 
 ```bash
+git clone <repo>
+cd gammon
 npm install
-npx playwright install --with-deps
+npx playwright install --with-deps   # one-time: download browser binaries for e2e
+npm run dev                          # http://localhost:5173
 ```
 
-`npx playwright install` downloads the browser binaries the e2e tests need; it only needs to run once per machine.
+Run the test suite at any time:
 
-## Dev commands
+```bash
+npm test                  # unit + integration + component (Vitest)
+npm run test:e2e          # desktop-chrome + ipad-safari Playwright profiles
+npm run lint              # ESLint + Prettier check
+npm run typecheck         # tsc --noEmit
+npm run coverage          # Vitest with coverage gate (≥ 80% lines)
+```
 
-| Command                 | Description                                                                      |
-| ----------------------- | -------------------------------------------------------------------------------- |
-| `npm run dev`           | Start the Vite dev server (default `http://localhost:5173`).                     |
-| `npm run build`         | Production build (`tsc -b && vite build`).                                       |
-| `npm run preview`       | Serve the production build locally (used by Playwright).                         |
-| `npm test`              | Run all Vitest tests (unit + integration + component).                           |
-| `npm run test:watch`    | Vitest in watch mode.                                                            |
-| `npm test -- <pattern>` | Run a subset of Vitest tests.                                                    |
-| `npm run test:e2e`      | Run Playwright e2e tests (both desktop and iPad profiles).                       |
-| `npm run coverage`      | Run Vitest with coverage; gate at 80% lines / branches / functions / statements. |
-| `npm run lint`          | ESLint + Prettier check.                                                         |
-| `npm run lint:fix`      | ESLint + Prettier auto-fix.                                                      |
-| `npm run typecheck`     | `tsc --noEmit`.                                                                  |
+For per-task dev recipes (running a single e2e test, swapping themes, extending the rules engine), see [`docs/extending.md`](./docs/extending.md).
 
-## Repo layout
+## Tech stack
+
+- **TypeScript (strict)** — single language across UI and pure modules; strict mode enforces invariants the architecture leans on.
+- **React 19** — app shell, settings, dialogs. Picked because the team is comfortable with it; nothing in the design hinges on React specifically (the rules engine and AI are framework-agnostic).
+- **SVG board** rendered by React — crisp at any DPI, hit-testing on points and checkers is trivial, animations are CSS transforms on `<g>` elements.
+- **Vite 5** — dev server and bundler. Fast HMR, minimal config.
+- **Vitest 2** — unit, integration, and (with React Testing Library + jsdom) component tests. Same `vite.config.ts` plumbing as the dev server.
+- **React Testing Library + @testing-library/user-event** — DOM-level component tests.
+- **Playwright 1** — end-to-end on desktop Chrome and iPad-Safari emulation profiles.
+- **ESLint 9 (flat config) + Prettier 3** — lint and format gate. Prettier covers Markdown too.
+- **Husky + lint-staged** — pre-commit hook runs lint-staged formatting and `npm run typecheck`.
+
+## Repository layout
 
 ```
 src/
-  rules/        pure rules engine — no DOM, no React, no localStorage (Sprint 2+)
-  ai/           AI strategies behind a common interface (Sprint 6)
-  dice/         dice + RNG abstraction (Sprint 2)
-  state/        app-level state management (Sprint 2)
-  ui/           React components
-  themes/       visual themes (Sprint 9)
-  App.tsx
-  main.tsx
+  rules/        pure rules engine — board, moves, turnPlay, bearOff, win, match, pipCount, notation
+  ai/           Strategy pattern — beginner, intermediate, expert + shared heuristics
+  dice/         RNG abstraction with a seeded test mode + roll helper
+  state/        reducer, persistence, settings, stats — pure
+  ui/           React components (Board, Controls, GameProvider, dialogs)
+  themes/       traditional palette + colourblind-contrast utilities
 tests/
   unit/         Vitest unit tests (single pure module)
-  integration/  Vitest integration tests (multiple modules composed)
-  component/    React Testing Library component tests
-  e2e/          Playwright end-to-end tests
+  integration/  composition of multiple modules; persistence; dice fairness
+  component/    React Testing Library component tests (DOM, no e2e)
+  e2e/          Playwright end-to-end tests (desktop-chrome + ipad-safari)
+  fixtures/     shared test helpers (curated positions, withRolledDice)
 docs/
-  decisions/    architectural decision records (ADRs)
+  architecture.md   — canonical reference for the whole codebase
+  extending.md      — practical how-to walkthroughs
+  decisions/        — ADR-0001 through ADR-0012 plus index
 ```
 
-`src/rules/`, `src/ai/`, `src/dice/`, and `src/state/` are **pure** — they are forbidden from importing React or accessing the DOM / `localStorage`. ESLint enforces this with `no-restricted-imports` and `no-restricted-globals` rules scoped to those folders.
+Pure modules (`src/rules/`, `src/ai/`, `src/dice/`, `src/state/`) must not import React, access the DOM, or touch `localStorage`. ESLint enforces this with `no-restricted-imports` and `no-restricted-globals` rules scoped to those folders. See [`docs/architecture.md`](./docs/architecture.md) for the full layer model.
 
-## Decision log
+## Documentation map
 
-Architectural decisions are recorded under [`docs/decisions/`](./docs/decisions/log.md).
+- [`PRD.md`](./PRD.md) — full product requirements (rules, difficulty, UI, persistence, accessibility, phasing).
+- [`IMPLEMENTATION_PLAN.md`](./IMPLEMENTATION_PLAN.md) — Phase 1 broken into 11 sprints with deliverables and DoD.
+- [`CLAUDE.md`](./CLAUDE.md) — load-bearing architectural invariants for future contributors / agents.
+- [`docs/architecture.md`](./docs/architecture.md) — system overview, layer model, data flow, persistence model, AI strategy pattern, input pipeline, animation, test architecture.
+- [`docs/extending.md`](./docs/extending.md) — how to add a new AI strategy, theme, rule variant, UI component, or e2e test.
+- [`docs/decisions/log.md`](./docs/decisions/log.md) — ADR index. Every ADR-NNNN file documents one non-trivial decision.
+- Per-module READMEs at `src/rules/README.md`, `src/ai/README.md`, `src/dice/README.md`, `src/state/README.md`, `src/ui/README.md`, `src/themes/README.md`.
+
+## License
+
+TODO — license not yet chosen. Treat the code as all-rights-reserved until that's resolved.

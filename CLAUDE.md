@@ -2,20 +2,24 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+**Phase 1 status: complete.** All 11 sprints have shipped. The four-tier test suite, rules engine, AI strategies, traditional theme, persistence, and keyboard parity are in place. Phase 2 (doubling cube, sound effects, high-contrast theme) is the next milestone.
+
 ## What this project is
 
 Gammon is a web-based, single-player backgammon game (human vs. computer). It ships as a static SPA with no backend. Target devices are desktop browsers and iPad — phones are out of scope.
 
-**Read these two documents before doing substantive work:**
+**Read these documents before doing substantive work:**
 
 - `PRD.md` — full product requirements, including rules, difficulty levels, UI elements, persistence, accessibility, and phasing.
 - `IMPLEMENTATION_PLAN.md` — Phase 1 broken into 11 sprints, with scope, deliverables, definition of done, and recommended agent per sprint.
+- `docs/architecture.md` — canonical reference for the implemented system: layer model, data flow, persistence, AI Strategy pattern, input pipeline, test architecture.
+- `docs/extending.md` — practical how-tos for adding a strategy, theme, rule variant, UI component, e2e test, or schema bump.
 
-When the user asks for work, locate it in the sprint plan first. Sprints are intentionally small; if a request appears to span more than one sprint, ask before bundling.
+When the user asks for work, locate it in the sprint plan first; sprints are intentionally small. Most Phase 2 work is well-bounded by the existing seams (cube placeholder in `match.ts`, sound toggle in `Settings`, theme registry in `themes/index.ts`).
 
 ## Current state
 
-Pre-implementation. The repo contains the PRD and the plan only. Sprint 1 will scaffold Vite + React 19 + TypeScript (strict), ESLint flat config, Prettier, Vitest, React Testing Library, Playwright (desktop Chrome + iPad-Safari emulation profiles), husky pre-commit, and the directory layout in PRD §5.2.
+Phase 1 has shipped to `master`. The infrastructure described in PRD §5.2 (Vite + React 19 + TypeScript strict, ESLint flat config, Prettier, Vitest, React Testing Library, Playwright with desktop Chrome + iPad-Safari emulation profiles, husky pre-commit) is in place and proven by the four-tier test suite.
 
 Canonical commands (defined in `package.json`):
 
