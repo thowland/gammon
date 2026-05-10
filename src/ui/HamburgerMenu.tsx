@@ -23,6 +23,8 @@ export interface HamburgerMenuProps {
   readonly onOpenStats: () => void;
   /** Called when the user picks "Rules help". */
   readonly onOpenHelp: () => void;
+  /** Called when the user picks "Move log" — ADR-0016. */
+  readonly onOpenMoveLog: () => void;
   /** Called when the user picks "Resign". */
   readonly onResign: () => void;
   /** Show Moves toggle state. */
@@ -66,6 +68,7 @@ export function HamburgerMenu({
   onOpenSettings,
   onOpenStats,
   onOpenHelp,
+  onOpenMoveLog,
   onResign,
   showMoves,
   onToggleShowMoves,
@@ -207,6 +210,11 @@ export function HamburgerMenu({
     closeAndReturnFocus();
   }, [onOpenHelp, closeAndReturnFocus]);
 
+  const handleOpenMoveLog = useCallback((): void => {
+    onOpenMoveLog();
+    closeAndReturnFocus();
+  }, [onOpenMoveLog, closeAndReturnFocus]);
+
   return (
     <>
       <button
@@ -272,6 +280,9 @@ export function HamburgerMenu({
           </MenuGroup>
           <MenuDivider />
           <MenuGroup>
+            <MenuItem testid="move-log-button" onSelect={handleOpenMoveLog}>
+              Move log
+            </MenuItem>
             <MenuItem testid="settings-button" onSelect={handleOpenSettings}>
               Settings
             </MenuItem>

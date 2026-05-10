@@ -27,7 +27,7 @@
  * after the re-mount would teleport.
  */
 
-import type { ReactElement } from 'react';
+import type { CSSProperties, ReactElement } from 'react';
 import type { Side } from '../rules/board';
 import { FILTER_IDS, GRADIENT_IDS } from '../themes';
 import { traditionalColors as colors } from '../themes/traditional';
@@ -65,6 +65,17 @@ export function CheckersLayer({ slots, hitToBarMarker = null }: CheckersLayerPro
           slot.side === 'white' ? colors.checker.white.rim : colors.checker.black.rim;
         const isHitToBar =
           hitToBarMarker?.has(`${slot.side}|${String(slot.position)}|${slot.stackIndex}`) ?? false;
+        // Position is set via the CSS `transform` property (in `style`)
+        // rather than the SVG `transform` attribute. Safari/WebKit
+        // animates CSS transitions on the *property* but NOT on the
+        // *attribute* — using the attribute causes checkers to
+        // teleport on iPad/macOS Safari while Chrome interpolated
+        // correctly. CSS transform on `<g>` uses the SVG user-space
+        // coordinate system, so px units == viewBox units.
+        const style: CSSProperties = {
+          transform: `translate(${x}px, ${y}px)`,
+          opacity: visible ? 1 : 0,
+        };
         return (
           <g
             key={slot.id}
@@ -75,8 +86,7 @@ export function CheckersLayer({ slots, hitToBarMarker = null }: CheckersLayerPro
             data-stack-index={slot.stackIndex}
             data-testid={`checker-${slot.side}`}
             data-hit-to-bar={isHitToBar ? 'true' : undefined}
-            transform={`translate(${x}, ${y})`}
-            opacity={visible ? 1 : 0}
+            style={style}
             // Pointer events are routed by the SVG root using
             // `data-position` on the hit-area rectangles. The checker
             // itself doesn't need to intercept events; making it

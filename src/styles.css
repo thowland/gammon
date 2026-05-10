@@ -114,126 +114,112 @@ button:disabled {
 /* ---------- Layout ----------------------------------------------- */
 
 /*
- * Landscape primary (PRD §3.8): board on the left, side panel on the
- * right. We use CSS Grid with an aspect-ratio constrained board column
- * so the SVG always preserves its 3:2 ratio. The side panel grows /
- * shrinks to fill the remainder.
- *
- * The whole shell is contained in a `gammon-stage` whose `aspect-ratio`
- * is the design ratio (16:9-ish — board 3:2 + side panel ~280 px). On
- * portrait displays we letterbox: the stage stays at its design ratio,
- * scaled to fit, with black bars above and below.
+ * ADR-0016: full-width board layout. The right side panel is gone; the
+ * around-the-board chrome (Roll/Done, turn indicator, scoreboard, pip
+ * count, status message, hamburger) collapses into a single header
+ * strip. The board occupies the full window width below the header,
+ * preserving its 3:2 aspect via the SVG `viewBox`.
  */
 
 .app {
   display: grid;
-  /* The stage is a fixed-aspect-ratio canvas centred in the viewport. */
   grid-template-columns: 1fr;
   grid-template-rows: 1fr;
   width: 100vw;
   height: 100vh;
   overflow: hidden;
-  /* Letterbox container — colour matches the page background so the
-     bars look intentional rather than empty. */
   background: transparent;
   padding: 0;
 }
 
 .gammon-stage {
-  /* Design ratio: board (900x600 = 3:2) + side panel (~340 px) +
-     header padding ~ 1240 x 700 → 1240/700 ≈ 1.77. Use 16:9. */
-  --stage-aspect-w: 16;
-  --stage-aspect-h: 9;
   width: 100%;
   height: 100%;
-  /* Centre and letterbox. */
   display: flex;
-  align-items: center;
-  justify-content: center;
+  align-items: stretch;
+  justify-content: stretch;
 }
 
 .gammon-stage-inner {
-  /* Honour the design aspect ratio; pick the smaller dimension.
-     `calc(A / B * C)` is left-associative, so we have to spell out
-     `100vh * (W/H)` and `100vw * (H/W)` in their multiply form. */
-  width: min(100vw, calc(100vh * var(--stage-aspect-w) / var(--stage-aspect-h)));
-  height: min(100vh, calc(100vw * var(--stage-aspect-h) / var(--stage-aspect-w)));
-  display: grid;
-  /* ADR-0014: bumped side-column min from 220 → 260 (240 on iPad via
-     a media query below) to comfortably fit the new turn indicator,
-     hamburger row, and fixed-height move log. */
-  grid-template-columns: minmax(0, 3fr) minmax(var(--gammon-side-min-width), 1fr);
-  /* ADR-0014: a new "primary actions" row sits between the page
-     heading and the board+side area — the Roll/Done strip above the
-     board column, the hamburger anchor over the right column. */
-  grid-template-rows: auto var(--gammon-primary-strip-h) 1fr;
-  grid-template-areas:
-    'header  header'
-    'actions side-top'
-    'board   side';
-  gap: 10px;
-  padding: 12px;
-  /* Subtle inner shadow tying the stage to the leather background. */
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px 12px;
+  overflow: hidden;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.25) 100%);
 }
 
-@media (max-width: 1279px) {
-  .gammon-stage-inner {
-    grid-template-columns: minmax(0, 3fr) minmax(var(--gammon-side-min-width-ipad), 1fr);
-    grid-template-rows: auto var(--gammon-primary-strip-h-ipad) 1fr;
-  }
-}
-
-.gammon-heading {
-  grid-area: header;
-}
-
-.gammon-primary-actions {
-  grid-area: actions;
+.gammon-header {
+  flex: 0 0 auto;
   display: flex;
+  flex-direction: row;
   align-items: center;
-  justify-content: center;
-  gap: var(--gammon-space-lg);
-  padding: var(--gammon-space-xs) 0;
-}
-
-@media (max-width: 1279px) {
-  .gammon-primary-actions {
-    gap: var(--gammon-space-md);
-  }
-}
-
-.gammon-side-top {
-  grid-area: side-top;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
+  gap: var(--gammon-space-md);
+  min-height: var(--gammon-primary-strip-h);
   position: relative;
 }
 
-.gammon-side {
-  grid-area: side;
+@media (max-width: 1279px) {
+  .gammon-header {
+    min-height: var(--gammon-primary-strip-h-ipad);
+    gap: var(--gammon-space-sm);
+  }
+}
+
+.gammon-header-actions {
+  flex: 0 0 auto;
+}
+
+.gammon-header-status {
+  flex: 0 1 auto;
   display: flex;
-  flex-direction: column;
-  gap: var(--gammon-space-sm);
-  min-height: 0;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--gammon-space-md);
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.gammon-header-message {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.gammon-header-menu {
+  flex: 0 0 auto;
+  position: relative;
 }
 
 .gammon-board-area {
-  grid-area: board;
+  /* Flex child that consumes the rest of the column. `min-height: 0`
+     is required so the SVG inside (which carries its own
+     `width="100%" height="100%"`) clamps to the available space
+     instead of expanding to its intrinsic 1.5:1 size and pushing the
+     stage past the viewport. */
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  min-width: 0;
-  min-height: 0;
 }
 
 .gammon-board-area svg {
-  /* The SVG carries `viewBox="0 0 900 600"` so its intrinsic aspect
-     ratio is 3:2. We clamp by both width and height so the SVG never
-     overflows its grid cell, then let `width: 100%` / `height: 100%`
-     fight it out — whichever is the binding dimension wins. The SVG
-     scales uniformly thanks to `preserveAspectRatio` (default). */
+  /* The SVG carries `viewBox="0 0 900 600"` plus `width="100%"
+     height="100%" preserveAspectRatio="xMidYMid meet"` (Board.tsx).
+     Those attributes already make it scale uniformly to fit the
+     parent — letterboxing on whichever axis is the tighter
+     constraint. The `max-*` rules are just belt-and-braces clamps;
+     overriding `width` / `height` here breaks the SVG's intrinsic
+     sizing and makes the board overflow the viewport vertically
+     (the bottom of the board, including animations into bear-off,
+     gets clipped under `body { overflow: hidden }`). */
   max-width: 100%;
   max-height: 100%;
   filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.6));
@@ -419,19 +405,52 @@ button:disabled {
   font-weight: 400;
 }
 
-/* App heading — small, framed, off to the corner. */
-.gammon-heading {
-  font-size: 18px;
-  font-family: var(--gammon-font-serif);
-  font-weight: 600;
-  color: #d8c5a0;
-  text-align: center;
-  letter-spacing: 0.04em;
-  padding: 4px 8px;
-  border-bottom: 1px solid rgba(216, 197, 160, 0.25);
+/* ---------- Header status-message strip (ADR-0016) ---------------- */
+
+.gammon-status-message {
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #f0e6d2;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  max-width: 360px;
+  text-align: right;
+  justify-content: flex-end;
+  background: transparent;
+  border: 1px solid transparent;
+  transition:
+    background 120ms ease-out,
+    border-color 120ms ease-out;
 }
 
-/* ---------- Side-panel surfaces (scoreboard, controls, log) ------- */
+.gammon-status-message[data-empty='true'] {
+  /* Reserve layout space without painting an empty pill. */
+  visibility: hidden;
+}
+
+.gammon-status-message[data-kind='warn'] {
+  background: rgba(244, 170, 80, 0.12);
+  border-color: rgba(244, 170, 80, 0.4);
+  color: #ffce8a;
+}
+
+.gammon-status-message[data-kind='error'] {
+  background: rgba(220, 90, 70, 0.16);
+  border-color: rgba(220, 90, 70, 0.5);
+  color: #ffb29a;
+}
+
+@media (max-width: 1279px) {
+  .gammon-status-message {
+    font-size: 12px;
+    max-width: 240px;
+  }
+}
+
+/* ---------- Header chrome surfaces (scoreboard, pip count) -------- */
 
 .scoreboard,
 .pip-count,
@@ -518,15 +537,14 @@ button:disabled {
   font-style: italic;
 }
 
-/* Move log fills the remaining column height and scrolls. ADR-0014:
-   no longer collapsible from the UI (the Settings toggle still hides
-   it). Min-height ensures the player has a useful ~200 px window even
-   on small displays; flex: 1 lets the log grow on tall viewports. */
+/* Move log lives inside the modal opened from the hamburger menu
+   (ADR-0016). It fills the modal body and scrolls — the dialog
+   itself is height-clamped, so the inner list bounds the scroll. */
 .move-log {
-  flex: 1;
-  min-height: 200px;
   display: flex;
   flex-direction: column;
+  min-height: 240px;
+  max-height: 60vh;
 }
 
 .move-log-heading {
@@ -576,7 +594,8 @@ button:disabled {
 
 .settings-panel-backdrop,
 .rules-help-backdrop,
-.resign-dialog-backdrop {
+.resign-dialog-backdrop,
+.move-log-dialog-backdrop {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.6);
@@ -588,7 +607,8 @@ button:disabled {
 
 .settings-panel,
 .rules-help,
-.resign-dialog {
+.resign-dialog,
+.move-log-dialog {
   background: linear-gradient(180deg, #2a1d10, #1a1208);
   border: 1px solid rgba(216, 197, 160, 0.35);
   border-radius: 8px;
@@ -656,7 +676,8 @@ button:disabled {
 
 .settings-panel button,
 .rules-help button,
-.resign-dialog button {
+.resign-dialog button,
+.move-log-dialog button {
   background: linear-gradient(180deg, #d4af75, #a07a3e);
   color: #1a1208;
   border: 1px solid #5a3a18;
@@ -671,6 +692,33 @@ button:disabled {
   gap: 8px;
   margin-top: 12px;
   justify-content: flex-end;
+}
+
+/* Move log modal — ADR-0016. Reuses the shared dialog skin above
+   and adds a minimum width so the notation list stays comfortably
+   readable. */
+.move-log-dialog {
+  width: 480px;
+  max-width: 90vw;
+}
+
+.move-log-dialog-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.move-log-dialog-header h2 {
+  font-family: var(--gammon-font-serif);
+  font-size: 20px;
+  margin: 0;
+  color: #f4d35e;
+}
+
+.move-log-dialog-body {
+  display: flex;
+  flex-direction: column;
 }
 
 /* Game-over panel — overlay at the centre. */

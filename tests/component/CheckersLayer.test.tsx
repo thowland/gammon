@@ -188,9 +188,14 @@ describe('CheckersLayer — ADR-0015 sliding animation', () => {
     );
     const at6 = getCheckerByPosition(6, 'white');
     expect(at6).toHaveLength(6);
-    // Five visible (opacity 1) + one hidden (opacity 0).
-    const visibleCount = at6.filter((el) => el.getAttribute('opacity') !== '0').length;
-    const hiddenCount = at6.filter((el) => el.getAttribute('opacity') === '0').length;
+    // Five visible (opacity 1) + one hidden (opacity 0). After the
+    // Safari-fix refactor (transform/opacity moved into the inline
+    // CSS `style` so transitions actually run on WebKit), opacity
+    // lives in `style.opacity` rather than the SVG attribute.
+    const isHidden = (el: Element): boolean =>
+      (el as HTMLElement).style.opacity === '0' || el.getAttribute('opacity') === '0';
+    const visibleCount = at6.filter((el) => !isHidden(el)).length;
+    const hiddenCount = at6.filter(isHidden).length;
     expect(visibleCount).toBe(5);
     expect(hiddenCount).toBe(1);
   });

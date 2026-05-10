@@ -1,7 +1,10 @@
 import { test, expect } from '@playwright/test';
 
-test('landing page loads with expected title and the Gammon heading', async ({ page }) => {
+test('landing page loads with expected title and the header chrome (ADR-0016)', async ({
+  page,
+}) => {
   await page.goto('/');
   await expect(page).toHaveTitle('Gammon');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Gammon');
+  await expect(page.getByTestId('gammon-header')).toBeVisible();
+  await expect(page.getByTestId('board-svg')).toBeVisible();
 });

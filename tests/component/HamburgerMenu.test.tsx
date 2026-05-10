@@ -36,12 +36,14 @@ function renderMenu(opts: RenderOpts = {}): {
   onOpenSettings: ReturnType<typeof vi.fn>;
   onOpenStats: ReturnType<typeof vi.fn>;
   onOpenHelp: ReturnType<typeof vi.fn>;
+  onOpenMoveLog: ReturnType<typeof vi.fn>;
   onResign: ReturnType<typeof vi.fn>;
   onToggleShowMoves: ReturnType<typeof vi.fn>;
 } {
   const onOpenSettings = vi.fn();
   const onOpenStats = vi.fn();
   const onOpenHelp = vi.fn();
+  const onOpenMoveLog = vi.fn();
   const onResign = vi.fn();
   const onToggleShowMoves = vi.fn();
   render(
@@ -57,11 +59,12 @@ function renderMenu(opts: RenderOpts = {}): {
         onOpenSettings={onOpenSettings}
         onOpenStats={onOpenStats}
         onOpenHelp={onOpenHelp}
+        onOpenMoveLog={onOpenMoveLog}
         onResign={onResign}
       />
     </GameProvider>
   );
-  return { onOpenSettings, onOpenStats, onOpenHelp, onResign, onToggleShowMoves };
+  return { onOpenSettings, onOpenStats, onOpenHelp, onOpenMoveLog, onResign, onToggleShowMoves };
 }
 
 describe('HamburgerMenu: trigger and open/close', () => {
@@ -104,6 +107,7 @@ describe('HamburgerMenu: trigger and open/close', () => {
           onOpenSettings={() => {}}
           onOpenStats={() => {}}
           onOpenHelp={() => {}}
+          onOpenMoveLog={() => {}}
           onResign={() => {}}
         />
       </GameProvider>

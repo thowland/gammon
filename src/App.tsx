@@ -1,25 +1,28 @@
-import { useCallback, useEffect, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Board } from './ui/Board';
 import { GameOverPanel } from './ui/GameOverPanel';
-import { GameProvider, useGameDispatch, useGameState } from './ui/GameProvider';
+import { GameContext, GameProvider, useGameDispatch, useGameState } from './ui/GameProvider';
 import { HamburgerMenu } from './ui/HamburgerMenu';
-import { MoveLog } from './ui/MoveLog';
+import { MoveLogDialog } from './ui/MoveLogDialog';
 import { PipCount } from './ui/PipCount';
 import { PrimaryActions } from './ui/PrimaryActions';
 import { ResignDialog } from './ui/ResignDialog';
 import { RulesHelp } from './ui/RulesHelp';
 import { Scoreboard } from './ui/Scoreboard';
 import { SettingsPanel, type SettingsSection } from './ui/SettingsPanel';
+import { StatusMessage, type StatusKind } from './ui/StatusMessage';
 import { TurnIndicator } from './ui/TurnIndicator';
+import type { GameAction, GameState } from './state/game';
 
 /**
  * Root composition.
  *
- * Sprint 11 fit-and-finish (ADR-0014): the right column gained a
- * dedicated `<TurnIndicator />` at the top and a `<HamburgerMenu />`
- * for rarely-used actions. The Roll / Done buttons now live in their
- * own primary-actions strip above the board. See
- * `docs/design/button-panel-refactor.md` for the full layout spec.
+ * ADR-0016 layout refactor: the right column has been removed in favour
+ * of a single header strip + a full-width board. The header carries
+ * (left to right) the Roll/Done buttons, the turn indicator, the match
+ * scoreboard, the pip count, an inline status-message area, and the
+ * hamburger menu. The move log moved into a modal opened from the
+ * hamburger menu.
  */
 export function App(): ReactElement {
   return (
@@ -29,14 +32,126 @@ export function App(): ReactElement {
   );
 }
 
+interface StatusMessageState {
+  readonly text: string;
+  readonly kind: StatusKind;
+}
+
 function AppShell(): ReactElement {
   const state = useGameState();
-  const dispatch = useGameDispatch();
+  const baseDispatch = useGameDispatch();
   const [showMoves, setShowMoves] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('game');
   const [helpOpen, setHelpOpen] = useState(false);
   const [resignOpen, setResignOpen] = useState(false);
+  const [moveLogOpen, setMoveLogOpen] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<StatusMessageState | null>(null);
+
+  // Wrap dispatch so we can:
+  //   - tag MoveChecker attempts and verify in a follow-up effect
+  //     whether the board actually changed (it didn't ⇒ illegal);
+  //   - clear the status message on any action the user explicitly
+  //     takes that progresses the game.
+  // ADR-0016.
+  const stateRef = useRef<GameState>(state);
+  stateRef.current = state;
+  const pendingAttemptRef = useRef<{ readonly board: GameState['board'] } | null>(null);
+  // `attemptTick` forces the detector effect to re-run even when the
+  // reducer returns the same state reference (the path most illegal
+  // MoveChecker dispatches take). Without this, useReducer skips the
+  // re-render, the effect never fires, and the attempt is silently
+  // dropped on the floor.
+  const [attemptTick, setAttemptTick] = useState(0);
+
+  const dispatch = useCallback(
+    (action: GameAction): void => {
+      // Anything that progresses the game clears any prior status.
+      // Per the chosen behaviour ("persist until next state change"),
+      // these are the user-visible state changes worth resetting on.
+      if (
+        action.type === 'RollDice' ||
+        action.type === 'EndTurn' ||
+        action.type === 'UndoMove' ||
+        action.type === 'ResetTurn' ||
+        action.type === 'NewGame' ||
+        action.type === 'NewMatch' ||
+        action.type === 'Resign'
+      ) {
+        setStatusMessage(null);
+      }
+      if (action.type === 'MoveChecker') {
+        pendingAttemptRef.current = { board: stateRef.current.board };
+        setAttemptTick((n) => n + 1);
+      }
+      baseDispatch(action);
+    },
+    [baseDispatch]
+  );
+
+  // Re-provide the GameContext so all downstream consumers (Board,
+  // PrimaryActions, HamburgerMenu, etc.) pick up the wrapped dispatch.
+  const ctxValue = useMemo(() => ({ state, dispatch }), [state, dispatch]);
+
+  // Watch state transitions for status-worthy events. Each branch
+  // detects exactly one transition; the message persists until the
+  // user takes a progressive action (handled in `dispatch`) or another
+  // detected transition replaces it.
+  const prevRef = useRef({
+    board: state.board,
+    lastTurnDanced: state.lastTurnDanced,
+    dice: state.dice,
+    diceRemaining: state.diceRemaining,
+    sideToMove: state.sideToMove,
+    humanSide: state.humanSide,
+  });
+  useEffect(() => {
+    const prev = prevRef.current;
+
+    // Illegal move attempt: the user dispatched MoveChecker but the
+    // reducer didn't change the board (and the game isn't over).
+    if (pendingAttemptRef.current && pendingAttemptRef.current.board === state.board) {
+      if (state.gameResult === null) {
+        setStatusMessage({ text: "That move isn't legal.", kind: 'warn' });
+      }
+    }
+    pendingAttemptRef.current = null;
+
+    // Dance: lastTurnDanced just flipped to a side.
+    if (state.lastTurnDanced !== null && state.lastTurnDanced !== prev.lastTurnDanced) {
+      const who = state.lastTurnDanced === state.humanSide ? 'You' : 'Computer';
+      setStatusMessage({
+        text: `${who} danced — no legal moves with this roll.`,
+        kind: 'warn',
+      });
+    } else if (
+      // Couldn't use all dice on EndTurn: previous turn had dice with
+      // remaining values, current state has cleared dice (turn ended)
+      // and it wasn't a dance.
+      prev.dice !== null &&
+      state.dice === null &&
+      prev.diceRemaining.length > 0 &&
+      state.lastTurnDanced === null &&
+      prev.lastTurnDanced === state.lastTurnDanced
+    ) {
+      const who = prev.sideToMove === prev.humanSide ? 'You' : 'Computer';
+      const left = prev.diceRemaining.length;
+      const dieWord = left === 1 ? 'die' : 'dice';
+      setStatusMessage({
+        text: `${who} couldn't use ${left === 1 ? 'a' : `${left}`} ${dieWord}.`,
+        kind: 'info',
+      });
+    }
+
+    prevRef.current = {
+      board: state.board,
+      lastTurnDanced: state.lastTurnDanced,
+      dice: state.dice,
+      diceRemaining: state.diceRemaining,
+      sideToMove: state.sideToMove,
+      humanSide: state.humanSide,
+    };
+  }, [state, attemptTick]);
 
   const toggleShowMoves = useCallback(() => setShowMoves((v) => !v), []);
   const openSettings = useCallback(() => {
@@ -49,12 +164,12 @@ function AppShell(): ReactElement {
   }, []);
   const closeSettings = useCallback(() => {
     setSettingsOpen(false);
-    // Reset the requested section so a subsequent open from the menu
-    // lands on the default 'game' section unless explicitly retargeted.
     setSettingsSection('game');
   }, []);
   const openHelp = useCallback(() => setHelpOpen(true), []);
   const closeHelp = useCallback(() => setHelpOpen(false), []);
+  const openMoveLog = useCallback(() => setMoveLogOpen(true), []);
+  const closeMoveLog = useCallback(() => setMoveLogOpen(false), []);
   const openResign = useCallback(() => setResignOpen(true), []);
   const closeResign = useCallback(() => setResignOpen(false), []);
 
@@ -74,44 +189,52 @@ function AppShell(): ReactElement {
   }, [state.dice, showMoves]);
 
   return (
-    <main className="app">
-      {/*
-        Sprint 11 layout: the stage now has THREE rows — heading,
-        primary-actions strip + hamburger anchor, then board + side
-        column. The board column gets the strip; the right column
-        gets the hamburger icon (top-right).
-      */}
-      <div className="gammon-stage">
-        <div className="gammon-stage-inner">
-          <h1 className="gammon-heading">Gammon</h1>
-          <div className="gammon-primary-actions">
-            <PrimaryActions />
-          </div>
-          <div className="gammon-side-top">
-            <HamburgerMenu
-              showMoves={showMoves}
-              onToggleShowMoves={toggleShowMoves}
-              onOpenSettings={openSettings}
-              onOpenStats={openStats}
-              onOpenHelp={openHelp}
-              onResign={openResign}
-            />
-          </div>
-          <div className="gammon-board-area">
-            <Board showMoves={showMoves} />
-          </div>
-          <div className="gammon-side">
-            <TurnIndicator />
-            <Scoreboard />
-            <PipCount />
-            <MoveLog />
+    <GameContext.Provider value={ctxValue}>
+      <main className="app">
+        <div className="gammon-stage">
+          <div className="gammon-stage-inner">
+            <header className="gammon-header" data-testid="gammon-header">
+              <div className="gammon-header-actions">
+                <PrimaryActions />
+              </div>
+              <div className="gammon-header-status">
+                <TurnIndicator />
+                <Scoreboard />
+                <PipCount />
+              </div>
+              <div className="gammon-header-message">
+                <StatusMessage
+                  text={statusMessage?.text ?? null}
+                  kind={statusMessage?.kind ?? 'info'}
+                />
+              </div>
+              <div className="gammon-header-menu">
+                <HamburgerMenu
+                  showMoves={showMoves}
+                  onToggleShowMoves={toggleShowMoves}
+                  onOpenSettings={openSettings}
+                  onOpenStats={openStats}
+                  onOpenHelp={openHelp}
+                  onOpenMoveLog={openMoveLog}
+                  onResign={openResign}
+                />
+              </div>
+            </header>
+            <div className="gammon-board-area">
+              <Board showMoves={showMoves} />
+            </div>
           </div>
         </div>
-      </div>
-      <GameOverPanel />
-      <SettingsPanel open={settingsOpen} onClose={closeSettings} defaultSection={settingsSection} />
-      <RulesHelp open={helpOpen} onClose={closeHelp} />
-      <ResignDialog open={resignOpen} onConfirm={confirmResign} onCancel={closeResign} />
-    </main>
+        <GameOverPanel />
+        <SettingsPanel
+          open={settingsOpen}
+          onClose={closeSettings}
+          defaultSection={settingsSection}
+        />
+        <RulesHelp open={helpOpen} onClose={closeHelp} />
+        <MoveLogDialog open={moveLogOpen} onClose={closeMoveLog} />
+        <ResignDialog open={resignOpen} onConfirm={confirmResign} onCancel={closeResign} />
+      </main>
+    </GameContext.Provider>
   );
 }

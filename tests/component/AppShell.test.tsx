@@ -17,7 +17,7 @@ function openMenu(): void {
   fireEvent.click(screen.getByTestId('hamburger-button'));
 }
 
-describe('App shell — Sprint 11 wiring', () => {
+describe('App shell — ADR-0016 layout refactor', () => {
   beforeEach(() => {
     window.localStorage.clear();
   });
@@ -25,15 +25,29 @@ describe('App shell — Sprint 11 wiring', () => {
     window.localStorage.clear();
   });
 
-  it('renders the around-the-board UI: scoreboard, pip count, primary actions, turn indicator, board, move log, hamburger', () => {
+  it('renders the header chrome: scoreboard, pip count, primary actions, turn indicator, status, hamburger; board below', () => {
     render(<App />);
+    expect(screen.getByTestId('gammon-header')).toBeInTheDocument();
     expect(screen.getByTestId('scoreboard')).toBeInTheDocument();
     expect(screen.getByTestId('pip-count')).toBeInTheDocument();
     expect(screen.getByTestId('primary-actions')).toBeInTheDocument();
     expect(screen.getByTestId('turn-indicator')).toBeInTheDocument();
-    expect(screen.getByTestId('board-svg')).toBeInTheDocument();
-    expect(screen.getByTestId('move-log')).toBeInTheDocument();
+    expect(screen.getByTestId('status-message')).toBeInTheDocument();
     expect(screen.getByTestId('hamburger-button')).toBeInTheDocument();
+    expect(screen.getByTestId('board-svg')).toBeInTheDocument();
+    // Move log is in a modal now — it's not in the DOM until opened.
+    expect(screen.queryByTestId('move-log')).toBeNull();
+    expect(screen.queryByTestId('move-log-dialog')).toBeNull();
+  });
+
+  it('hamburger > Move log opens the move-log modal', () => {
+    render(<App />);
+    openMenu();
+    fireEvent.click(screen.getByTestId('move-log-button'));
+    expect(screen.getByTestId('move-log-dialog')).toBeInTheDocument();
+    expect(screen.getByTestId('move-log')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('move-log-dialog-close-button'));
+    expect(screen.queryByTestId('move-log-dialog')).toBeNull();
   });
 
   it('hamburger > Settings opens the settings panel', () => {
@@ -94,12 +108,22 @@ describe('App shell — Sprint 11 wiring', () => {
     expect(screen.queryByTestId('pip-count')).toBeNull();
   });
 
-  it('toggling Move Log visibility hides the move log', () => {
+  it('toggling Move Log visibility hides the move log inside the modal', () => {
     render(<App />);
+    // Open the move log modal — log is visible by default.
+    openMenu();
+    fireEvent.click(screen.getByTestId('move-log-button'));
     expect(screen.getByTestId('move-log')).toBeInTheDocument();
+    // Toggle the setting off via Settings; the inner <MoveLog />
+    // returns null when the setting is off, even when the modal is open.
+    fireEvent.click(screen.getByTestId('move-log-dialog-close-button'));
     openMenu();
     fireEvent.click(screen.getByTestId('settings-button'));
     fireEvent.click(screen.getByTestId('settings-move-log'));
+    fireEvent.click(screen.getByTestId('settings-close-button'));
+    openMenu();
+    fireEvent.click(screen.getByTestId('move-log-button'));
+    expect(screen.getByTestId('move-log-dialog')).toBeInTheDocument();
     expect(screen.queryByTestId('move-log')).toBeNull();
   });
 });

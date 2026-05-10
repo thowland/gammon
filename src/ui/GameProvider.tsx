@@ -30,7 +30,12 @@ interface GameContextValue {
   readonly dispatch: (action: GameAction) => void;
 }
 
-const GameContext = createContext<GameContextValue | null>(null);
+/**
+ * Exported so AppShell can re-provide the context with a wrapped
+ * dispatch (used to detect illegal-move attempts and surface them
+ * via the header status message — ADR-0016).
+ */
+export const GameContext = createContext<GameContextValue | null>(null);
 
 interface GameProviderProps {
   readonly children: ReactNode;

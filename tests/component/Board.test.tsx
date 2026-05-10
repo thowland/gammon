@@ -144,9 +144,9 @@ describe('Tap-source-twice cancels', () => {
 });
 
 describe('App composition', () => {
-  it('renders heading, controls, and board together', () => {
+  it('renders header chrome and board together (ADR-0016)', () => {
     render(<App />);
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Gammon');
+    expect(screen.getByTestId('gammon-header')).toBeInTheDocument();
     expect(screen.getByTestId('roll-button')).toBeInTheDocument();
     expect(screen.getByTestId('board-svg')).toBeInTheDocument();
   });

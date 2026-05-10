@@ -202,6 +202,10 @@ test('Move log entry appears after a committed turn with expected notation', asy
   await hit20.dispatchEvent('pointerup', { button: 0, pointerId: 1 });
   // Click Done to commit the turn.
   await page.getByTestId('done-button').click();
+  // ADR-0016: the move log lives in a modal opened from the hamburger.
+  await openMenu(page);
+  await page.getByTestId('move-log-button').click();
+  await expect(page.getByTestId('move-log-dialog')).toBeVisible();
   // Move log first entry should be "24/23 24/20".
   await expect(page.getByTestId('move-log-entry-0')).toContainText('24/23 24/20');
 });
