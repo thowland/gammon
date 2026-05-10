@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../../src/App';
 import { GameProvider } from '../../src/ui/GameProvider';
@@ -7,6 +7,7 @@ import { Board } from '../../src/ui/Board';
 import { Controls } from '../../src/ui/Controls';
 import { seededRng } from '../../src/dice/rng';
 import { withRolledDice } from '../fixtures/state';
+import { checkersAt } from '../fixtures/checkers';
 import type { StorageLike } from '../../src/state/persistence';
 
 class MemoryStorage implements StorageLike {
@@ -123,10 +124,8 @@ describe('Click-and-click move flow', () => {
     fireEvent.pointerUp(dest, { pointerId: 1, button: 0 });
 
     // Point 23 now has 1 white checker; point 24 now has 1.
-    const p23 = screen.getByTestId('position-23');
-    const p24 = screen.getByTestId('position-24');
-    expect(within(p23).getAllByTestId('checker-white').length).toBe(1);
-    expect(within(p24).getAllByTestId('checker-white').length).toBe(1);
+    expect(checkersAt(23, 'white').length).toBe(1);
+    expect(checkersAt(24, 'white').length).toBe(1);
   });
 });
 
@@ -203,14 +202,12 @@ describe('Bar and OffTray render checkers when occupied', () => {
         <Board />
       </GameProvider>
     );
-    // The checker testid is the same regardless of where they live; they
-    // should appear in the bar and off-tray groups.
-    const bar = screen.getByTestId('position-bar');
-    expect(within(bar).getAllByTestId('checker-white').length).toBe(1);
-    expect(within(bar).getAllByTestId('checker-black').length).toBe(1);
-    const off = screen.getByTestId('position-off');
-    expect(within(off).getAllByTestId('checker-white').length).toBe(2);
-    expect(within(off).getAllByTestId('checker-black').length).toBe(1);
+    // ADR-0015: checkers live in the flat CheckersLayer with
+    // `data-position` attributes; we query via the attribute selector.
+    expect(checkersAt('bar', 'white').length).toBe(1);
+    expect(checkersAt('bar', 'black').length).toBe(1);
+    expect(checkersAt('off', 'white').length).toBe(2);
+    expect(checkersAt('off', 'black').length).toBe(1);
   });
 });
 
@@ -230,11 +227,9 @@ describe('Drag-and-drop move flow', () => {
     // pointerup on a different position
     fireEvent.pointerUp(dest, { pointerId: 1, button: 0, clientX: 300, clientY: 100 });
 
-    const p13 = screen.getByTestId('position-13');
-    const p11 = screen.getByTestId('position-11');
     // p13 was 5 → now 4; p11 was empty → now 1.
-    expect(within(p13).getAllByTestId('checker-white').length).toBe(4);
-    expect(within(p11).getAllByTestId('checker-white').length).toBe(1);
+    expect(checkersAt(13, 'white').length).toBe(4);
+    expect(checkersAt(11, 'white').length).toBe(1);
   });
 
   it('cancels via pointerup off-board when active drag has no target', () => {
@@ -294,17 +289,11 @@ describe('Drag-and-drop move flow', () => {
     fireEvent.pointerDown(dest, { pointerId: 1, button: 0 });
     fireEvent.pointerUp(dest, { pointerId: 1, button: 0 });
     // After move, point 23 has 1 checker.
-    expect(within(screen.getByTestId('position-23')).getAllByTestId('checker-white').length).toBe(
-      1
-    );
+    expect(checkersAt(23, 'white').length).toBe(1);
     fireEvent.click(screen.getByTestId('new-game-button'));
     // Now point 23 is empty (initial position), point 24 has 2 again.
-    expect(within(screen.getByTestId('position-23')).queryAllByTestId('checker-white').length).toBe(
-      0
-    );
-    expect(within(screen.getByTestId('position-24')).getAllByTestId('checker-white').length).toBe(
-      2
-    );
+    expect(checkersAt(23, 'white').length).toBe(0);
+    expect(checkersAt(24, 'white').length).toBe(2);
   });
 
   it('persistence: a saved game is restored on a fresh provider', () => {

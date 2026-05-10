@@ -12,6 +12,7 @@ import { Board } from '../../src/ui/Board';
 import { initialGameState } from '../../src/state/game';
 import { seededRng } from '../../src/dice/rng';
 import { withRolledDice } from '../fixtures/state';
+import { checkersAt } from '../fixtures/checkers';
 import type { StorageLike } from '../../src/state/persistence';
 
 class MemoryStorage implements StorageLike {
@@ -112,12 +113,8 @@ describe('Board: illegal placement rejected by the reducer', () => {
     fireEvent.pointerUp(dest, { pointerId: 1, button: 0 });
 
     // Point 24 still has 2 white checkers; 18 still empty.
-    expect(
-      screen.getByTestId('position-24').querySelectorAll('[data-testid="checker-white"]')
-    ).toHaveLength(2);
-    expect(
-      screen.getByTestId('position-18').querySelectorAll('[data-testid="checker-white"]')
-    ).toHaveLength(0);
+    expect(checkersAt(24, 'white')).toHaveLength(2);
+    expect(checkersAt(18, 'white')).toHaveLength(0);
     // Selection cleared (UI returned to neutral state).
     expect(screen.getByTestId('position-24').getAttribute('data-selected')).toBe('false');
   });
@@ -131,12 +128,8 @@ describe('Board: illegal placement rejected by the reducer', () => {
     fireEvent.pointerMove(source, { pointerId: 1, clientX: 300, clientY: 100 });
     fireEvent.pointerUp(dest, { pointerId: 1, button: 0, clientX: 300, clientY: 100 });
 
-    expect(
-      screen.getByTestId('position-24').querySelectorAll('[data-testid="checker-white"]')
-    ).toHaveLength(2);
-    expect(
-      screen.getByTestId('position-18').querySelectorAll('[data-testid="checker-white"]')
-    ).toHaveLength(0);
+    expect(checkersAt(24, 'white')).toHaveLength(2);
+    expect(checkersAt(18, 'white')).toHaveLength(0);
   });
 });
 

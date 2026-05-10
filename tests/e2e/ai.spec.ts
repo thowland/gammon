@@ -145,20 +145,14 @@ test('Undo button is disabled until an in-turn move has been made', async ({ pag
   await source.dispatchEvent('pointerup', { button: 0, pointerId: 1 });
   await dest.dispatchEvent('pointerdown', { button: 0, pointerId: 1 });
   await dest.dispatchEvent('pointerup', { button: 0, pointerId: 1 });
-  await expect(
-    page.getByTestId('position-23').locator('[data-testid="checker-white"]')
-  ).toHaveCount(1);
+  await expect(page.locator('[data-checker-side="white"][data-position="23"]')).toHaveCount(1);
 
   // Open the menu again, click Undo.
   await page.getByTestId('hamburger-button').click();
   await expect(page.getByTestId('undo-button')).toBeEnabled();
   await page.getByTestId('undo-button').click();
-  await expect(
-    page.getByTestId('position-24').locator('[data-testid="checker-white"]')
-  ).toHaveCount(2);
-  await expect(
-    page.getByTestId('position-23').locator('[data-testid="checker-white"]')
-  ).toHaveCount(0);
+  await expect(page.locator('[data-checker-side="white"][data-position="24"]')).toHaveCount(2);
+  await expect(page.locator('[data-checker-side="white"][data-position="23"]')).toHaveCount(0);
 });
 
 test('Reset turn restores the start-of-turn state', async ({ page }) => {
@@ -171,29 +165,19 @@ test('Reset turn restores the start-of-turn state', async ({ page }) => {
   await c24.dispatchEvent('pointerup', { button: 0, pointerId: 1 });
   await c23.dispatchEvent('pointerdown', { button: 0, pointerId: 1 });
   await c23.dispatchEvent('pointerup', { button: 0, pointerId: 1 });
-  await expect(
-    page.getByTestId('position-23').locator('[data-testid="checker-white"]')
-  ).toHaveCount(1);
+  await expect(page.locator('[data-checker-side="white"][data-position="23"]')).toHaveCount(1);
   // Re-select 23 then move to 21.
   await c23.dispatchEvent('pointerdown', { button: 0, pointerId: 1 });
   await c23.dispatchEvent('pointerup', { button: 0, pointerId: 1 });
   await c21.dispatchEvent('pointerdown', { button: 0, pointerId: 1 });
   await c21.dispatchEvent('pointerup', { button: 0, pointerId: 1 });
-  await expect(
-    page.getByTestId('position-21').locator('[data-testid="checker-white"]')
-  ).toHaveCount(1);
+  await expect(page.locator('[data-checker-side="white"][data-position="21"]')).toHaveCount(1);
   // Reset turn — ADR-0014: lives in the hamburger menu.
   await page.getByTestId('hamburger-button').click();
   await page.getByTestId('reset-turn-button').click();
-  await expect(
-    page.getByTestId('position-24').locator('[data-testid="checker-white"]')
-  ).toHaveCount(2);
-  await expect(
-    page.getByTestId('position-23').locator('[data-testid="checker-white"]')
-  ).toHaveCount(0);
-  await expect(
-    page.getByTestId('position-21').locator('[data-testid="checker-white"]')
-  ).toHaveCount(0);
+  await expect(page.locator('[data-checker-side="white"][data-position="24"]')).toHaveCount(2);
+  await expect(page.locator('[data-checker-side="white"][data-position="23"]')).toHaveCount(0);
+  await expect(page.locator('[data-checker-side="white"][data-position="21"]')).toHaveCount(0);
 });
 
 test('AI moves automatically when it is black turn', async ({ page }) => {

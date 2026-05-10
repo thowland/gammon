@@ -3,8 +3,7 @@ import type { PointIndex, PointState } from '../rules/board';
 import { GRADIENT_IDS } from '../themes';
 import { traditionalColors as colors } from '../themes/traditional';
 import { useAIPreview } from './AIPreviewContext';
-import { Checker } from './Checker';
-import { POINT_HEIGHT, POINT_WIDTH, checkerStackY, pointGeometry, positionTestId } from './layout';
+import { POINT_HEIGHT, POINT_WIDTH, pointGeometry, positionTestId } from './layout';
 
 export interface PointProps {
   readonly index: PointIndex;
@@ -22,7 +21,7 @@ export interface PointProps {
 }
 
 /**
- * One numbered point: a triangle and a stack of up to N checkers.
+ * One numbered point: a triangle and the AI-preview cue overlay.
  *
  * Pointer events are handled by the Board's root `<svg>` element via
  * delegation; this component is a leaf renderer plus the `data-position`
@@ -40,6 +39,15 @@ export interface PointProps {
  * still surface a focus-ring style on the `<g>` via `data-focused`
  * for visual feedback when the hit area is focused (the focus-within
  * pseudo class keeps the styling local).
+ *
+ * **ADR-0015 (slide animation fix).** Checker discs are no longer a
+ * child of this component — they live in a single flat
+ * {@link CheckersLayer} group at the SVG root so `<g>` identities are
+ * stable across `MoveChecker` dispatches and the CSS
+ * `transition: transform` rule on `.gammon-checker` produces a slide
+ * rather than a teleport. The stack-count label for stacks > 5
+ * also moved out, into {@link StackCountLabels}, painted after the
+ * checker layer so the count reads on top of the visible 5-th disc.
  */
 export function Point({ index, state, selected, legalTarget = false }: PointProps): ReactElement {
   const geom = pointGeometry(index);
@@ -52,6 +60,12 @@ export function Point({ index, state, selected, legalTarget = false }: PointProp
   const aiPreview = useAIPreview();
   const aiPreviewKind: 'source' | 'destination' | null =
     aiPreview && aiPreview.position === index ? aiPreview.kind : null;
+  // The `state` prop is still consumed by callers (Board passes it for
+  // future use), but the rendered output no longer depends on the
+  // checker count — that's the CheckersLayer's job. We reference it
+  // here so consumers / tests can still observe selection / legal-
+  // target / shade attributes derived from the canonical board.
+  void state;
   return (
     <g
       data-position={index}
@@ -123,7 +137,6 @@ export function Point({ index, state, selected, legalTarget = false }: PointProp
       >
         {index}
       </text>
-      {state.count > 0 && state.side ? renderStack(index, state.count, state.side) : null}
     </g>
   );
 }
@@ -138,33 +151,4 @@ function trianglePath(x: number, baseY: number, tipY: number, width: number): st
   const right = x + width;
   const tipX = x + width / 2;
   return `M ${left} ${baseY} L ${right} ${baseY} L ${tipX} ${tipY} Z`;
-}
-
-function renderStack(index: PointIndex, count: number, side: 'white' | 'black'): ReactElement[] {
-  const geom = pointGeometry(index);
-  // Display up to 5 checkers; over 5 we render 5 and a count label.
-  const visible = Math.min(count, 5);
-  const elems: ReactElement[] = [];
-  for (let i = 0; i < visible; i++) {
-    elems.push(<Checker key={i} cx={geom.centerX} cy={checkerStackY(index, i)} side={side} />);
-  }
-  if (count > 5) {
-    const labelColor = side === 'white' ? colors.checker.white.label : colors.checker.black.label;
-    elems.push(
-      <text
-        key="count"
-        x={geom.centerX}
-        y={checkerStackY(index, 4)}
-        textAnchor="middle"
-        dominantBaseline="middle"
-        fontSize={14}
-        fontWeight="bold"
-        fill={labelColor}
-        pointerEvents="none"
-      >
-        {count}
-      </text>
-    );
-  }
-  return elems;
 }

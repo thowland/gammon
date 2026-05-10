@@ -10,13 +10,14 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { GameProvider } from '../../src/ui/GameProvider';
 import { Board } from '../../src/ui/Board';
 import { Controls } from '../../src/ui/Controls';
 import { seededRng } from '../../src/dice/rng';
 import { initialGameState } from '../../src/state/game';
 import { withRolledDice } from '../fixtures/state';
+import { checkersAt } from '../fixtures/checkers';
 import type { StorageLike } from '../../src/state/persistence';
 
 class MemoryStorage implements StorageLike {
@@ -80,23 +81,15 @@ describe('Controls: Undo and Reset Turn', () => {
     fireEvent.pointerUp(source, { pointerId: 1, button: 0 });
     fireEvent.pointerDown(dest, { pointerId: 1, button: 0 });
     fireEvent.pointerUp(dest, { pointerId: 1, button: 0 });
-    expect(within(screen.getByTestId('position-23')).getAllByTestId('checker-white').length).toBe(
-      1
-    );
-    expect(within(screen.getByTestId('position-24')).getAllByTestId('checker-white').length).toBe(
-      1
-    );
+    expect(checkersAt(23, 'white').length).toBe(1);
+    expect(checkersAt(24, 'white').length).toBe(1);
     // Undo.
     const undo = screen.getByTestId('undo-button') as HTMLButtonElement;
     expect(undo.disabled).toBe(false);
     fireEvent.click(undo);
     // Point 24 has 2 again; point 23 is empty.
-    expect(within(screen.getByTestId('position-24')).getAllByTestId('checker-white').length).toBe(
-      2
-    );
-    expect(within(screen.getByTestId('position-23')).queryAllByTestId('checker-white').length).toBe(
-      0
-    );
+    expect(checkersAt(24, 'white').length).toBe(2);
+    expect(checkersAt(23, 'white').length).toBe(0);
   });
 
   it('Undo button is disabled when no in-turn move has been made', () => {
@@ -116,29 +109,19 @@ describe('Controls: Undo and Reset Turn', () => {
     fireEvent.pointerUp(c24, { pointerId: 1, button: 0 });
     fireEvent.pointerDown(c23, { pointerId: 1, button: 0 });
     fireEvent.pointerUp(c23, { pointerId: 1, button: 0 });
-    expect(within(screen.getByTestId('position-23')).getAllByTestId('checker-white').length).toBe(
-      1
-    );
+    expect(checkersAt(23, 'white').length).toBe(1);
     // Now move 23 -> 21 (die 2). Selection is null after the first
     // commit; pointerDown on c23 selects it; pointerDown on c21 commits.
     fireEvent.pointerDown(c23, { pointerId: 1, button: 0 });
     fireEvent.pointerUp(c23, { pointerId: 1, button: 0 });
     fireEvent.pointerDown(c21, { pointerId: 1, button: 0 });
     fireEvent.pointerUp(c21, { pointerId: 1, button: 0 });
-    expect(within(screen.getByTestId('position-21')).getAllByTestId('checker-white').length).toBe(
-      1
-    );
+    expect(checkersAt(21, 'white').length).toBe(1);
     // Reset turn.
     fireEvent.click(screen.getByTestId('reset-turn-button'));
-    expect(within(screen.getByTestId('position-24')).getAllByTestId('checker-white').length).toBe(
-      2
-    );
-    expect(within(screen.getByTestId('position-23')).queryAllByTestId('checker-white').length).toBe(
-      0
-    );
-    expect(within(screen.getByTestId('position-21')).queryAllByTestId('checker-white').length).toBe(
-      0
-    );
+    expect(checkersAt(24, 'white').length).toBe(2);
+    expect(checkersAt(23, 'white').length).toBe(0);
+    expect(checkersAt(21, 'white').length).toBe(0);
   });
 });
 

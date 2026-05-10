@@ -170,3 +170,32 @@ export function offStackY(side: 'white' | 'black', stackIndex: number): number {
 export function positionTestId(position: Position): string {
   return `position-${String(position)}`;
 }
+
+/**
+ * Centre coordinates of the slot at `(position, stackIndex)` for the
+ * given `side`. Used by the flat checker overlay (ADR-0015) so each
+ * `<g class="gammon-checker">` is positioned via a single `transform`
+ * attribute that CSS transitions interpolate when the slot's position
+ * changes.
+ *
+ * The mapping mirrors the per-position helpers above (`checkerStackY`,
+ * `barStackY`, `offStackY`, `barCenter`, `offTrayGeometry`,
+ * `pointGeometry`) so the visual layout is unchanged from the
+ * pre-refactor render path — only the layering moved.
+ */
+export function slotCoordinates(
+  position: Position,
+  stackIndex: number,
+  side: 'white' | 'black'
+): { readonly x: number; readonly y: number } {
+  if (position === 'bar') {
+    const center = barCenter();
+    return { x: center.x, y: barStackY(side, stackIndex) };
+  }
+  if (position === 'off') {
+    const tray = offTrayGeometry(side);
+    return { x: tray.centerX, y: offStackY(side, stackIndex) };
+  }
+  const geom = pointGeometry(position);
+  return { x: geom.centerX, y: checkerStackY(position, stackIndex) };
+}

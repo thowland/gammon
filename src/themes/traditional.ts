@@ -235,10 +235,20 @@ export const traditionalColors: ThemeColors = {
  * the same pass; the preview flash/hold scaled linearly to 257/343 ms
  * to match. Hit-to-bar stays at 250 ms — it co-occurs with a normal
  * slide and a longer travel would delay the visual settle.
+ *
+ * ADR-0015 walks the slide back from 600 -> 400 ms now that the move
+ * actually animates (the previous architecture re-mounted the
+ * `<Checker>` per render, so the transition rule never fired and the
+ * 600 ms felt right because it was effectively unused). With a real
+ * slide running, 400 ms reads cleanly without dragging. The AI cycle
+ * default stays at 1200 ms — flash/slide/hold scales to roughly
+ * 257 / 600 / 343 by the linear ratio in `GameProvider`, so a 400 ms
+ * CSS slide finishes well within the SLIDE phase and the destination
+ * cue still lands on a settled checker.
  */
 export const animationDurations = {
   /** Checker slide between points / bar / off-tray. */
-  checkerSlideMs: 600,
+  checkerSlideMs: 400,
   /** Hit-to-bar travel. Faster than a normal slide because it co-occurs
    *  with the slide of the hitting checker — overshooting it here would
    *  delay the visual settle. */

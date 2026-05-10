@@ -2,8 +2,7 @@ import type { ReactElement } from 'react';
 import type { SideBucket } from '../rules/board';
 import { GRADIENT_IDS } from '../themes';
 import { traditionalColors as colors } from '../themes/traditional';
-import { Checker } from './Checker';
-import { offStackY, offTrayGeometry, positionTestId } from './layout';
+import { offTrayGeometry, positionTestId } from './layout';
 
 export interface OffTrayProps {
   readonly off: SideBucket;
@@ -18,8 +17,15 @@ export interface OffTrayProps {
  * carries an inner inset rim for depth. The `position-off` group is
  * still a single group (the data model uses one `off` bucket per side
  * — the visual two-tray split is purely presentational).
+ *
+ * **ADR-0015 (slide animation fix).** Off-tray checkers are no longer
+ * a child of this component — they live in the flat
+ * {@link CheckersLayer} group at the SVG root so each disc keeps a
+ * stable DOM identity across bear-off moves and the CSS `transform`
+ * transition produces a slide rather than a teleport.
  */
 export function OffTray({ off, selected }: OffTrayProps): ReactElement {
+  void off;
   const whiteTray = offTrayGeometry('white');
   const blackTray = offTrayGeometry('black');
   const stroke = selected ? colors.accent.selection : 'rgba(0,0,0,0.6)';
@@ -65,22 +71,6 @@ export function OffTray({ off, selected }: OffTrayProps): ReactElement {
         fill={colors.offTray.inner}
         opacity={0.55}
       />
-      {Array.from({ length: off.black }, (_, i) => (
-        <Checker
-          key={`black-off-${i}`}
-          cx={blackTray.centerX}
-          cy={offStackY('black', i)}
-          side="black"
-        />
-      ))}
-      {Array.from({ length: off.white }, (_, i) => (
-        <Checker
-          key={`white-off-${i}`}
-          cx={whiteTray.centerX}
-          cy={offStackY('white', i)}
-          side="white"
-        />
-      ))}
     </g>
   );
 }

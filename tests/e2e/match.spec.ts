@@ -160,9 +160,7 @@ test('a 1-point match ends after a single bear-off and shows the match-over pane
   await expect(page.getByTestId('scoreboard-white')).toHaveAttribute('data-score', '0');
   await expect(page.getByTestId('scoreboard-black')).toHaveAttribute('data-score', '0');
   // Board returns to starting position.
-  await expect(
-    page.getByTestId('position-24').locator('[data-testid="checker-white"]')
-  ).toHaveCount(2);
+  await expect(page.locator('[data-checker-side="white"][data-position="24"]')).toHaveCount(2);
 });
 
 test('scoreboard updates after the first game in a multi-game match (Continue)', async ({
@@ -211,9 +209,7 @@ test('scoreboard updates after the first game in a multi-game match (Continue)',
   await expect(page.getByTestId('scoreboard-white')).toHaveAttribute('data-score', '1');
   await expect(page.getByTestId('scoreboard-black')).toHaveAttribute('data-score', '0');
   // Board at starting position again.
-  await expect(
-    page.getByTestId('position-24').locator('[data-testid="checker-white"]')
-  ).toHaveCount(2);
+  await expect(page.locator('[data-checker-side="white"][data-position="24"]')).toHaveCount(2);
 });
 
 test('match-length selector is disabled once the match has started', async ({ page }) => {

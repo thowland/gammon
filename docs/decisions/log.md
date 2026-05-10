@@ -4,6 +4,7 @@ Running index of architectural decisions. Newest entries at the top.
 
 | Date       | ID                                                                    | Title                                                                                            | Status   |
 | ---------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | -------- |
+| 2026-05-09 | [ADR-0015](./0015-checker-slide-animation-lifted-overlay.md)          | Checker slide animation — lifted-overlay architecture, slot-diff identity, slide bumped 600→400  | Accepted |
 | 2026-05-09 | [ADR-0014](./0014-fit-and-finish-button-panel-and-dice-and-zindex.md) | Fit-and-finish — button-panel refactor, dice colour-coding, legal-target z-index overlay         | Accepted |
 | 2026-05-09 | [ADR-0013](./0013-ai-move-pacing-and-preview.md)                      | AI move pacing — slide 150→350 ms, per-move 700 ms cycle (flash/slide/hold), preview cue context | Accepted |
 | 2026-05-10 | [ADR-0012](./0012-accessibility-and-fairness.md)                      | Sprint 10 — keyboard nav, focus trap, colourblind verification, dice fairness sample size        | Accepted |

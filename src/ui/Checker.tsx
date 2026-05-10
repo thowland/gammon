@@ -21,12 +21,15 @@ export interface CheckerProps {
  * turned wooden piece rather than a flat dot. The actual pointer
  * surface is the outer circle; the rim and gradient are decorative.
  *
- * Animation: the wrapping `<g>` carries the `gammon-checker` class so
- * CSS transitions on `transform` and `opacity` smooth visual moves.
- * Currently the move-rendering path swaps DOM nodes per render rather
- * than animating individual pieces — the class is in place for the
- * hit-to-bar marker (`data-hit-to-bar`) and any future per-piece
- * tracking added under the same css custom property.
+ * **ADR-0015.** This component is now used ONLY for the drag-ghost
+ * checker that tracks the cursor while the user is mid-drag. Real
+ * board checkers live in {@link CheckersLayer} so each disc keeps a
+ * stable DOM identity across `MoveChecker` dispatches and the CSS
+ * `transition: transform` rule on `.gammon-checker` produces a slide
+ * rather than a teleport. The drag-ghost path doesn't need that
+ * stability (the ghost is mounted only while the drag is active and
+ * its motion is driven by pointer events at every frame, not by a CSS
+ * transition), so it keeps using this component.
  */
 export function Checker({
   cx,

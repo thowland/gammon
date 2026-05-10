@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { Board } from '../../src/ui/Board';
 import { GameProvider } from '../../src/ui/GameProvider';
 import type { GameState } from '../../src/state/game';
 import { initialBoard } from '../../src/rules/board';
+import { checkersAt } from '../fixtures/checkers';
 
 /**
  * Sprint 10 — keyboard navigation tests on the SVG board.
@@ -126,10 +127,8 @@ describe('keyboard navigation — Sprint 10', () => {
     const p23 = screen.getByTestId('hit-23');
     fireEvent.keyDown(p23, { key: 'Enter' });
     // Point 24 lost a checker; 23 gained one.
-    const p24g = screen.getByTestId('position-24');
-    expect(within(p24g).getAllByTestId('checker-white')).toHaveLength(1);
-    const p23g = screen.getByTestId('position-23');
-    expect(within(p23g).getAllByTestId('checker-white')).toHaveLength(1);
+    expect(checkersAt(24, 'white')).toHaveLength(1);
+    expect(checkersAt(23, 'white')).toHaveLength(1);
   });
 
   it('ArrowRight from point 24 moves focus to the next point in the row', () => {

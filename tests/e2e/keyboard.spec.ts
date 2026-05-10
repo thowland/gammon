@@ -129,12 +129,8 @@ test('keyboard-only: focus a point, press Enter to select, Enter on dest to comm
   await page.keyboard.press('Enter');
 
   // Point 24 has 1 white checker now; point 23 has 1 white checker.
-  await expect(
-    page.getByTestId('position-24').locator('[data-testid="checker-white"]')
-  ).toHaveCount(1);
-  await expect(
-    page.getByTestId('position-23').locator('[data-testid="checker-white"]')
-  ).toHaveCount(1);
+  await expect(page.locator('[data-checker-side="white"][data-position="24"]')).toHaveCount(1);
+  await expect(page.locator('[data-checker-side="white"][data-position="23"]')).toHaveCount(1);
 });
 
 test('keyboard-only: Escape clears the current selection', async ({ page }) => {
@@ -213,19 +209,13 @@ test('keyboard-only: full lifecycle — select, deselect, select different, comm
   await page.keyboard.press('Enter');
   await page.getByTestId('hit-23').focus();
   await page.keyboard.press('Enter');
-  await expect(
-    page.getByTestId('position-23').locator('[data-testid="checker-white"]')
-  ).toHaveCount(1);
+  await expect(page.locator('[data-checker-side="white"][data-position="23"]')).toHaveCount(1);
 
   // Move 2: 13 -> 9 (die 4).
   await page.getByTestId('hit-13').focus();
   await page.keyboard.press('Enter');
   await page.getByTestId('hit-9').focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('position-9').locator('[data-testid="checker-white"]')).toHaveCount(
-    1
-  );
-  await expect(
-    page.getByTestId('position-13').locator('[data-testid="checker-white"]')
-  ).toHaveCount(4);
+  await expect(page.locator('[data-checker-side="white"][data-position="9"]')).toHaveCount(1);
+  await expect(page.locator('[data-checker-side="white"][data-position="13"]')).toHaveCount(4);
 });

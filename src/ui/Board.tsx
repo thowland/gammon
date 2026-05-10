@@ -17,10 +17,13 @@ import { useGameDispatch, useGameState } from './GameProvider';
 import { Bar } from './Bar';
 import { BoardDefs } from './BoardDefs';
 import { Checker } from './Checker';
+import { CheckersLayer } from './CheckersLayer';
 import { DiceTray } from './DiceTray';
 import { OffTray } from './OffTray';
 import { Point } from './Point';
 import { ShowMovesOverlay } from './ShowMovesOverlay';
+import { StackCountLabels } from './StackCountLabels';
+import { type Slots, buildInitialSlots, updateSlots } from './checkerSlots';
 import {
   BAR_WIDTH,
   BOARD_HEIGHT,
@@ -302,6 +305,39 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
   }, [state.sideToMove]);
 
   // ------------------------------------------------------------------
+  // Slot-tracking for the flat CheckersLayer (ADR-0015).
+  //
+  // Each physical checker disc has a stable per-side identity — slots
+  // labelled `white-0..white-14` and `black-0..black-14`. The mapping
+  // from slot id to current position is computed by diffing the
+  // previous and current `state.board` between renders. The diff is
+  // cheap and produces exactly one (loser, gainer) pair per side per
+  // dispatched MoveChecker — which is precisely what we need to drive
+  // the CSS `transition: transform` rule on `.gammon-checker`: the
+  // moved slot's <g> stays mounted, its `transform` attribute updates,
+  // and the browser interpolates between the source and destination
+  // coordinates.
+  //
+  // Initial render (and any "reset to fresh state" — NewGame /
+  // NewMatch / state hydration from localStorage) re-derives the
+  // slots from scratch so we don't try to "animate from current to
+  // starting." Persisted state is loaded into the reducer at provider
+  // construction time, so `useMemo` with no dependencies on first
+  // render gives the right initial mapping (the first board that the
+  // Board sees is the loaded board, not the default starting board).
+  // ------------------------------------------------------------------
+  const slotsRef = useRef<Slots | null>(null);
+  if (slotsRef.current === null) {
+    slotsRef.current = buildInitialSlots(state.board);
+  }
+  const prevBoardRef = useRef(state.board);
+  if (prevBoardRef.current !== state.board) {
+    slotsRef.current = updateSlots(slotsRef.current, state.board);
+    prevBoardRef.current = state.board;
+  }
+  const slots = slotsRef.current;
+
+  // ------------------------------------------------------------------
   // Keyboard navigation — Sprint 10.
   //
   // Each interactive position in the SVG hosts a focusable
@@ -443,6 +479,23 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
       })}
 
       <Bar bar={state.board.bar} selected={state.selection === 'bar'} />
+
+      {/*
+        Flat checker overlay — ADR-0015. Every disc on the board lives
+        here as a child of one stable group. Each disc's `<g>` carries
+        a `transform="translate(x, y)"` whose target updates when the
+        slot's position changes; the CSS `transition: transform` rule
+        on `.gammon-checker` interpolates that move into a slide.
+        Painted AFTER triangles / bar / off-tray so the discs sit on
+        top of the inlay; painted BEFORE the legal-target overlay
+        below so a tall stack still doesn't occlude the ring.
+      */}
+      <CheckersLayer slots={slots} />
+
+      {/* Stack count labels for stacks > 5. Painted after the checker
+          layer so the count reads on top of the visible 5-th disc,
+          mirroring the pre-refactor look. */}
+      <StackCountLabels board={state.board} />
 
       <DiceTray dice={state.dice} side={state.sideToMove} />
 

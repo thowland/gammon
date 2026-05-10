@@ -15,8 +15,12 @@
      Slide bumped 150 -> 350 ms in ADR-0013 so AI moves are trackable.
      Bumped again 350 -> 600 ms after playtesting still felt fast; the
      AI per-move cycle default also moved 700 -> 1200 ms. The flash and
-     hold pulses scaled with it (150 -> 257, 200 -> 343). */
-  --gammon-anim-checker-slide: 600ms;
+     hold pulses scaled with it (150 -> 257, 200 -> 343).
+     ADR-0015 walks slide back to 400 ms now that the lifted-checker
+     architecture actually plays the transition (pre-ADR-0015 the
+     <Checker> re-mounted per render, so the 600 ms timing was never
+     realised; with the slide now running, 400 ms reads cleanly). */
+  --gammon-anim-checker-slide: 400ms;
   --gammon-anim-hit-to-bar: 250ms;
   --gammon-anim-dice-tumble: 400ms;
   --gammon-anim-turn-handoff: 500ms;

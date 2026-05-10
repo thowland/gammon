@@ -147,9 +147,7 @@ test('iPad touch: tap-and-tap moves a checker', async ({ page }) => {
     isPrimary: true,
   });
 
-  await expect(
-    page.getByTestId('position-23').locator('[data-testid="checker-white"]')
-  ).toHaveCount(1);
+  await expect(page.locator('[data-checker-side="white"][data-position="23"]')).toHaveCount(1);
 });
 
 test('iPad touch: drag a checker via pointer-event dispatch', async ({ page }) => {
@@ -195,9 +193,7 @@ test('iPad touch: drag a checker via pointer-event dispatch', async ({ page }) =
     clientY: dy,
   });
 
-  await expect(page.getByTestId('position-7').locator('[data-testid="checker-white"]')).toHaveCount(
-    1
-  );
+  await expect(page.locator('[data-checker-side="white"][data-position="7"]')).toHaveCount(1);
 });
 
 test('iPad touch: action buttons respond to native touchscreen tap', async ({ page }) => {
@@ -278,7 +274,5 @@ test('iPad touch: tap a checker on the bar then a destination to enter', async (
   });
 
   // Point 24 now has 3 whites (2 starting + 1 entered).
-  await expect(
-    page.getByTestId('position-24').locator('[data-testid="checker-white"]')
-  ).toHaveCount(3);
+  await expect(page.locator('[data-checker-side="white"][data-position="24"]')).toHaveCount(3);
 });

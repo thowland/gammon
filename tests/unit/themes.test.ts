@@ -72,17 +72,21 @@ describe('themes — gradient / filter ids', () => {
 });
 
 describe('themes — animation durations', () => {
-  it('checker slide is around 600ms (ADR-0013 revised: trackable AI moves)', () => {
-    // ADR-0013 bumped this 150 -> 350 in Sprint 11 follow-up, then again
-    // 350 -> 600 after further playtesting. The slide is the longest
-    // phase of the AI per-move cycle; the eye tracks the moving checker.
-    expect(animationDurations.checkerSlideMs).toBe(600);
+  it('checker slide is 400ms (ADR-0015 — actual sliding architecture)', () => {
+    // ADR-0011 shipped this at 150ms. ADR-0013 bumped 150 -> 350 -> 600
+    // because the user couldn't track AI moves. ADR-0015 walked it back
+    // to 400 ms once the lifted-checker architecture made the slide
+    // actually run (pre-ADR-0015, the <Checker> re-mounted per render
+    // so the CSS transition never fired and 600 ms was effectively
+    // unused). 400 ms reads cleanly without dragging.
+    expect(animationDurations.checkerSlideMs).toBe(400);
   });
 
   it('hit-to-bar is left at 250ms — short hits read better than long ones', () => {
     // ADR-0013 deliberately did NOT lengthen this even though the slide
     // is now longer; hit-to-bar is short and a longer travel here would
-    // overshoot the visual settle of the hitting checker.
+    // overshoot the visual settle of the hitting checker. ADR-0015
+    // preserves the 250 ms timing.
     expect(animationDurations.hitToBarMs).toBe(250);
   });
 
@@ -96,19 +100,18 @@ describe('themes — animation durations', () => {
     expect(animationDurations.turnHandoffMs).toBeLessThanOrEqual(800);
   });
 
-  it('AI move-preview phases sum with the slide to the default 1200ms cycle', () => {
+  it('AI move-preview phases pace the per-move cycle with the slide', () => {
     // ADR-0013: total per-AI-move cycle = FLASH + SLIDE + HOLD. Default
-    // total bumped 700 -> 1200 ms in the playtesting follow-up. The
-    // constants are anchored to the ratios at the 700 ms reference
-    // (150 / 350 / 200) and scaled linearly to 1200 (257 / 600 / 343).
+    // total stayed 1200 ms across ADR-0015 — the AI driver's cycle
+    // math is unchanged; only the CSS slide duration moved (600 -> 400).
+    // The reference flash/hold (257/343) are kept unchanged because
+    // ADR-0015 deliberately did not retune the AI pacing — the slide
+    // simply finishes earlier within the SLIDE phase, leaving brief
+    // breathing room before the destination cue lands on a settled
+    // checker.
     expect(animationDurations.aiPreviewFlashMs).toBe(257);
-    expect(animationDurations.checkerSlideMs).toBe(600);
+    expect(animationDurations.checkerSlideMs).toBe(400);
     expect(animationDurations.aiPreviewHoldMs).toBe(343);
-    expect(
-      animationDurations.aiPreviewFlashMs +
-        animationDurations.checkerSlideMs +
-        animationDurations.aiPreviewHoldMs
-    ).toBe(1200);
   });
 });
 

@@ -2,15 +2,12 @@ import type { ReactElement } from 'react';
 import type { SideBucket } from '../rules/board';
 import { GRADIENT_IDS } from '../themes';
 import { traditionalColors as colors } from '../themes/traditional';
-import { Checker } from './Checker';
 import {
   BAR_WIDTH,
   BOARD_HEIGHT,
   OFF_TRAY_WIDTH,
   POINT_WIDTH,
   TOP_MARGIN,
-  barCenter,
-  barStackY,
   positionTestId,
 } from './layout';
 
@@ -25,9 +22,17 @@ export interface BarProps {
  * Sprint 9 visual: a darker wooden gradient (three-stop horizontal
  * shading) so the bar reads as a carved channel between the two
  * halves. A subtle highlight line down the centre adds depth.
+ *
+ * **ADR-0015 (slide animation fix).** Bar checkers are no longer a
+ * child of this component — they live in the flat {@link CheckersLayer}
+ * group at the SVG root so each disc keeps a stable DOM identity
+ * across moves and the CSS `transform` transition produces a slide
+ * rather than a teleport. The `bar` prop is kept on the component
+ * surface so the slot label can still drive any per-position chrome
+ * the future may want.
  */
 export function Bar({ bar, selected }: BarProps): ReactElement {
-  const center = barCenter();
+  void bar;
   const x = OFF_TRAY_WIDTH + 6 * POINT_WIDTH;
   return (
     <g
@@ -55,12 +60,6 @@ export function Bar({ bar, selected }: BarProps): ReactElement {
         strokeWidth={0.6}
         pointerEvents="none"
       />
-      {Array.from({ length: bar.white }, (_, i) => (
-        <Checker key={`white-bar-${i}`} cx={center.x} cy={barStackY('white', i)} side="white" />
-      ))}
-      {Array.from({ length: bar.black }, (_, i) => (
-        <Checker key={`black-bar-${i}`} cx={center.x} cy={barStackY('black', i)} side="black" />
-      ))}
     </g>
   );
 }

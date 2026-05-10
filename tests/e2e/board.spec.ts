@@ -176,13 +176,11 @@ test('click-and-click moves a checker and persists across reload', async ({ page
   await dest.dispatchEvent('pointerdown', { button: 0, pointerId: 1 });
   await dest.dispatchEvent('pointerup', { button: 0, pointerId: 1 });
 
-  const whitesAt23 = page.getByTestId('position-23').locator('[data-testid="checker-white"]');
+  const whitesAt23 = page.locator('[data-checker-side="white"][data-position="23"]');
   await expect(whitesAt23).toHaveCount(1);
 
   await page.reload();
-  const whitesAt23AfterReload = page
-    .getByTestId('position-23')
-    .locator('[data-testid="checker-white"]');
+  const whitesAt23AfterReload = page.locator('[data-checker-side="white"][data-position="23"]');
   await expect(whitesAt23AfterReload).toHaveCount(1);
 });
 
@@ -228,9 +226,9 @@ test('drag-and-drop moves a checker to the dropped position', async ({ page }) =
     clientY: destCy,
   });
 
-  const whitesAt7 = page.getByTestId('position-7').locator('[data-testid="checker-white"]');
+  const whitesAt7 = page.locator('[data-checker-side="white"][data-position="7"]');
   await expect(whitesAt7).toHaveCount(1);
-  const whitesAt13 = page.getByTestId('position-13').locator('[data-testid="checker-white"]');
+  const whitesAt13 = page.locator('[data-checker-side="white"][data-position="13"]');
   await expect(whitesAt13).toHaveCount(4);
 });
 
@@ -259,12 +257,8 @@ test('illegal click-to-click move is rejected (board state unchanged, dice still
   await dest.dispatchEvent('pointerup', { button: 0, pointerId: 1 });
 
   // Point 24 still has 2 white checkers; point 18 still empty.
-  await expect(
-    page.getByTestId('position-24').locator('[data-testid="checker-white"]')
-  ).toHaveCount(2);
-  await expect(
-    page.getByTestId('position-18').locator('[data-testid="checker-white"]')
-  ).toHaveCount(0);
+  await expect(page.locator('[data-checker-side="white"][data-position="24"]')).toHaveCount(2);
+  await expect(page.locator('[data-checker-side="white"][data-position="18"]')).toHaveCount(0);
   // Dice still display the rolled values.
   await expect(page.getByTestId('die-1')).toHaveAttribute('data-die-value', '1');
   await expect(page.getByTestId('die-2')).toHaveAttribute('data-die-value', '4');
@@ -282,12 +276,8 @@ test('legal move is accepted and the board state updates', async ({ page }) => {
   await dest.dispatchEvent('pointerup', { button: 0, pointerId: 1 });
 
   // 24 -> 20 needs die 4; succeeds.
-  await expect(
-    page.getByTestId('position-24').locator('[data-testid="checker-white"]')
-  ).toHaveCount(1);
-  await expect(
-    page.getByTestId('position-20').locator('[data-testid="checker-white"]')
-  ).toHaveCount(1);
+  await expect(page.locator('[data-checker-side="white"][data-position="24"]')).toHaveCount(1);
+  await expect(page.locator('[data-checker-side="white"][data-position="20"]')).toHaveCount(1);
 });
 
 test('Sprint 4 — moving onto a blot hits the opposing checker (lands on the bar)', async ({
@@ -308,12 +298,8 @@ test('Sprint 4 — moving onto a blot hits the opposing checker (lands on the ba
   await dest.dispatchEvent('pointerup', { button: 0, pointerId: 1 });
 
   // After the hit: point 5 holds 1 white checker; black is on the bar.
-  await expect(page.getByTestId('position-5').locator('[data-testid="checker-white"]')).toHaveCount(
-    1
-  );
-  await expect(
-    page.getByTestId('position-bar').locator('[data-testid="checker-black"]')
-  ).toHaveCount(1);
+  await expect(page.locator('[data-checker-side="white"][data-position="5"]')).toHaveCount(1);
+  await expect(page.locator('[data-checker-side="black"][data-position="bar"]')).toHaveCount(1);
 });
 
 test('Sprint 4 — rolling on a closed-board dance immediately ends the turn', async ({ page }) => {
@@ -389,9 +375,7 @@ test('Sprint 5 — bearing off the 15th checker shows the GameOverPanel; New Gam
   await page.getByTestId('new-game-button-panel').click();
   await expect(page.getByTestId('game-over-panel')).toHaveCount(0);
   // 24 has 2 white at start.
-  await expect(
-    page.getByTestId('position-24').locator('[data-testid="checker-white"]')
-  ).toHaveCount(2);
+  await expect(page.locator('[data-checker-side="white"][data-position="24"]')).toHaveCount(2);
 });
 
 test('a checker on the bar must enter — non-bar moves are blocked', async ({ page }) => {
@@ -413,9 +397,7 @@ test('a checker on the bar must enter — non-bar moves are blocked', async ({ p
   await wrongDest.dispatchEvent('pointerup', { button: 0, pointerId: 1 });
 
   // Point 13 still has 5 white checkers.
-  await expect(
-    page.getByTestId('position-13').locator('[data-testid="checker-white"]')
-  ).toHaveCount(5);
+  await expect(page.locator('[data-checker-side="white"][data-position="13"]')).toHaveCount(5);
 
   // The legal bar entry succeeds: bar -> 24 (die 1) is legal.
   const bar = page.getByTestId('position-bar');
@@ -426,7 +408,5 @@ test('a checker on the bar must enter — non-bar moves are blocked', async ({ p
   await home24.dispatchEvent('pointerup', { button: 0, pointerId: 1 });
 
   // Point 24 now has 3 white checkers (2 starting + 1 from bar).
-  await expect(
-    page.getByTestId('position-24').locator('[data-testid="checker-white"]')
-  ).toHaveCount(3);
+  await expect(page.locator('[data-checker-side="white"][data-position="24"]')).toHaveCount(3);
 });

@@ -104,7 +104,7 @@ A complete turn from "user clicks Roll" to "AI's turn begins" passes through eve
    - Removes the consumed die from `diceRemaining`, appends a new `TurnSnapshot`, appends to `turnMoves`/`turnHits`.
    - Calls `checkGameOver` (`src/rules/win.ts` ~line 67). On win: folds the result into `match` via `applyGameResult` (`src/rules/match.ts` ~line 94) and into `stats` via `applyGameResultToStats`, flushes the move-log entry via `notateTurn` (`src/rules/notation.ts`).
 
-7. **Animation.** The `<Checker>` component (`src/ui/Checker.tsx`) wraps the new SVG group in a CSS transition that interpolates the previous and current `transform`. `animationDurations.checkerSlideMs` (`src/themes/traditional.ts`) is **350 ms** (was 150 ms in Sprint 9 — see ADR-0013 for the bump rationale). `prefers-reduced-motion` short-circuits to 0 ms via a `@media` query in `styles.css`.
+7. **Animation.** The flat `<CheckersLayer>` group (`src/ui/CheckersLayer.tsx`, ADR-0015) renders every disc as a stable-identity `<g class="gammon-checker">` whose `transform` updates between renders; CSS interpolates the move into a slide. `animationDurations.checkerSlideMs` (`src/themes/traditional.ts`) is **400 ms** (Sprint 9 shipped 150 ms; ADR-0013 took it 150→350; an ADR-0011 follow-up went 350→600 — but until ADR-0015 the move-rendering path was unmounting and re-mounting the `<Checker>` between positions, so the transition never actually fired and the duration was effectively unused. With the slide now real, ADR-0015 walks the duration back to 400 ms — the mid-range of "trackable but snappy"). `prefers-reduced-motion` short-circuits to 0 ms via a `@media` query in `styles.css`.
 
 8. **User clicks Done** when no more legal moves remain. `Controls.tsx` gates the button on `canExtendTurn(state)` (`game.ts` ~line 602). Dispatches `{ type: 'EndTurn' }`. Reducer flushes the notation entry, swaps `sideToMove`, clears dice / snapshots / turn-moves / selection.
 
@@ -276,7 +276,7 @@ CSS-only. No animation library.
 
 ```ts
 export const animationDurations = {
-  checkerSlideMs: 350, // ADR-0013 bumped from 150 → 350 (trackable AI moves)
+  checkerSlideMs: 400, // ADR-0015 — see file for the 150 → 350 → 600 → 400 history
   hitToBarMs: 250,
   diceTumbleMs: 400,
   turnHandoffMs: 500,
