@@ -232,6 +232,49 @@ test('drag-and-drop moves a checker to the dropped position', async ({ page }) =
   await expect(whitesAt13).toHaveCount(4);
 });
 
+test('drag-and-drop with the real mouse API (exercises pointer capture)', async ({
+  page,
+  browserName,
+}) => {
+  // The dispatchEvent-based test above sends pointermove/pointerup
+  // directly to the destination, which bypasses the pointer-capture
+  // mechanism entirely. Real human drags (and `mouse.down/move/up`)
+  // route every event after pointerdown back to the source element
+  // because we call setPointerCapture on it. This test covers that
+  // path so a regression in the elementFromPoint hit-test (which
+  // resolves what's *under* the cursor when capture is active) is
+  // caught here. WebKit on Playwright doesn't honour mouse-driven
+  // pointer events the same way; skip it there and rely on Chromium
+  // for this assertion.
+  test.skip(browserName === 'webkit', 'WebKit mouse → pointer-event mapping differs');
+
+  await seedState(page, { d1: 6, d2: 5 });
+
+  const source = page.getByTestId('hit-13');
+  const dest = page.getByTestId('hit-7');
+  const sourceBox = await source.boundingBox();
+  const destBox = await dest.boundingBox();
+  if (!sourceBox || !destBox) throw new Error('Hit-area locators returned no bounding box');
+
+  const sourceCx = sourceBox.x + sourceBox.width / 2;
+  const sourceCy = sourceBox.y + sourceBox.height / 2;
+  const destCx = destBox.x + destBox.width / 2;
+  const destCy = destBox.y + destBox.height / 2;
+
+  await page.mouse.move(sourceCx, sourceCy);
+  await page.mouse.down();
+  // Step the mouse so the 6-pixel drag threshold is exceeded and
+  // active-drag state engages.
+  for (let i = 1; i <= 10; i++) {
+    const t = i / 10;
+    await page.mouse.move(sourceCx + (destCx - sourceCx) * t, sourceCy + (destCy - sourceCy) * t);
+  }
+  await page.mouse.up();
+
+  await expect(page.locator('[data-checker-side="white"][data-position="7"]')).toHaveCount(1);
+  await expect(page.locator('[data-checker-side="white"][data-position="13"]')).toHaveCount(4);
+});
+
 test('tapping the same source twice cancels the selection', async ({ page }) => {
   const source = page.getByTestId('hit-24');
   await source.dispatchEvent('pointerdown', { button: 0, pointerId: 1 });

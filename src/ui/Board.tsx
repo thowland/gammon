@@ -129,10 +129,8 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
   const selectionRef = useRef(state.selection);
   selectionRef.current = state.selection;
 
-  const positionFromEvent = useCallback((e: PointerEvent<SVGSVGElement>): Position | null => {
-    // Walk up the DOM tree from the actual event target to find the
-    // nearest ancestor carrying `data-position`.
-    let node: Element | null = e.target as Element;
+  const positionFromNode = useCallback((start: Element | null): Position | null => {
+    let node: Element | null = start;
     while (node && node !== svgRef.current) {
       const attr = node.getAttribute('data-position');
       if (attr !== null) {
@@ -144,6 +142,33 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
     }
     return null;
   }, []);
+
+  const positionFromEvent = useCallback(
+    (e: PointerEvent<SVGSVGElement>): Position | null => {
+      // 2026-05-11 fix: while a drag is in progress we call
+      // setPointerCapture on the source element, which locks `e.target`
+      // to the source for every subsequent pointermove / pointerup.
+      // That made positionFromEvent always return the source on drop,
+      // so drag-and-drop pickup worked but the drop became a no-op
+      // (handlePointerUp saw target === source and dispatched
+      // ClearSelection). Use elementFromPoint(clientX, clientY) to
+      // find what the pointer is *actually* over — that works in both
+      // captured (drag) and non-captured (click) cases, and equals
+      // `e.target` in the click case.
+      //
+      // jsdom (used by component tests) doesn't implement
+      // elementFromPoint; guard and fall back to e.target there. In
+      // practice the test pipeline doesn't exercise pointer capture,
+      // so the fallback path is correct for those.
+      if (typeof document.elementFromPoint === 'function') {
+        const at = document.elementFromPoint(e.clientX, e.clientY) as Element | null;
+        const viaPoint = positionFromNode(at);
+        if (viaPoint !== null) return viaPoint;
+      }
+      return positionFromNode(e.target as Element);
+    },
+    [positionFromNode]
+  );
 
   const cursorInSvg = useCallback((e: PointerEvent<SVGSVGElement>): { x: number; y: number } => {
     const svg = svgRef.current;
