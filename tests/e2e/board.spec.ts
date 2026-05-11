@@ -246,16 +246,53 @@ test('clicking the dice tray ends the turn when no legal play remains', async ({
   await page.reload();
   await page.waitForSelector('[data-testid="board-svg"]');
 
-  await expect(page.getByTestId('dice-end-turn-hit')).toBeVisible();
-  await expect(page.getByTestId('dice-end-turn-ring')).toBeVisible();
+  await expect(page.getByTestId('dice-click-hit')).toHaveAttribute('data-action', 'end-turn');
+  await expect(page.getByTestId('dice-action-ring')).toBeVisible();
 
-  await page.getByTestId('dice-end-turn-hit').click();
+  await page.getByTestId('dice-click-hit').click();
   await expect
     .poll(async () => {
       const raw = await page.evaluate(() => localStorage.getItem('gammon:gameState'));
       return raw ? JSON.parse(raw).sideToMove : null;
     })
     .not.toBe('white');
+});
+
+test('clicking the stale opponent dice rolls a fresh pair (2026-05-11)', async ({ page }) => {
+  // Seed a state where it's white's turn, dice is null, but
+  // previousDice is set (i.e., the AI just finished). The stale dice
+  // should be a click target for rolling. Disable AI auto-roll by
+  // making the AI side dance through a closed board — easier: use
+  // initial board with sideToMove='white' and prefill previousDice
+  // via post-load mutation, since seedState doesn't cover that field
+  // directly.
+  await seedState(page);
+  await page.evaluate(() => {
+    const raw = JSON.parse(localStorage.getItem('gammon:gameState') as string);
+    raw.dice = null;
+    raw.diceRemaining = [];
+    raw.previousDice = { d1: 6, d2: 3 };
+    raw.turnSnapshots = [];
+    localStorage.setItem('gammon:gameState', JSON.stringify(raw));
+  });
+  await page.reload();
+  await page.waitForSelector('[data-testid="board-svg"]');
+
+  // The stale dice are visible with data-stale="true".
+  await expect(page.getByTestId('dice-tray')).toHaveAttribute('data-stale', 'true');
+  // And the click hit-rect carries action="roll".
+  await expect(page.getByTestId('dice-click-hit')).toHaveAttribute('data-action', 'roll');
+
+  // Click the stale dice — should roll, setting state.dice to a real
+  // pair (assertable via the dice values rendered on the tray).
+  await page.getByTestId('dice-click-hit').click();
+  await expect
+    .poll(async () => {
+      const raw = await page.evaluate(() => localStorage.getItem('gammon:gameState'));
+      return raw ? JSON.parse(raw).dice : null;
+    })
+    .not.toBeNull();
+  await expect(page.getByTestId('dice-tray')).toHaveAttribute('data-stale', 'false');
 });
 
 test('drag-and-drop with the real mouse API (exercises pointer capture)', async ({

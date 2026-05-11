@@ -19,7 +19,7 @@ import { Bar } from './Bar';
 import { BoardDefs } from './BoardDefs';
 import { Checker } from './Checker';
 import { CheckersLayer } from './CheckersLayer';
-import { DiceEndTurnHitArea, DiceTray } from './DiceTray';
+import { type DiceAction, DiceClickArea, DiceTray } from './DiceTray';
 import { OffTray } from './OffTray';
 import { Point } from './Point';
 import { ShowMovesOverlay } from './ShowMovesOverlay';
@@ -283,16 +283,26 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
   // Compute side currently held by drag-ghost, if any.
   const ghostSide = drag?.active && state.sideToMove ? state.sideToMove : null;
 
-  // "Click the dice tray to end the turn" gates on the same condition
-  // as the Done button: dice rolled, human's turn, not game-over, no
-  // legal play remains. Computed once here so both DiceTray (for the
-  // pulsing ring) and the separate end-turn hit area below the
-  // per-position hits can share it.
-  const endTurnEnabled =
-    state.dice !== null &&
-    state.sideToMove === state.humanSide &&
-    state.gameResult === null &&
-    !canExtendTurn(state);
+  // What action — if any — the dice tray click should trigger. Two
+  // contexts share the same hit rect:
+  //   - 'end-turn': human has consumed every legal play; same gate as
+  //     the Done button. Clicking commits the turn.
+  //   - 'roll':     the opponent just played; the human hasn't rolled
+  //     yet. The stale opponent dice are visible (state.previousDice);
+  //     clicking them rolls a fresh pair, same as the Roll button.
+  // Both DiceTray (visual ring) and the separate DiceClickArea (hit
+  // rect rendered after the per-position hits) share this value.
+  const isHumanTurn = state.sideToMove === state.humanSide;
+  const gameOver = state.gameResult !== null;
+  const diceRolled = state.dice !== null;
+  let diceAction: DiceAction | null = null;
+  if (isHumanTurn && !gameOver) {
+    if (diceRolled && !canExtendTurn(state)) {
+      diceAction = 'end-turn';
+    } else if (!diceRolled && state.previousDice !== null) {
+      diceAction = 'roll';
+    }
+  }
 
   // Compute the set of legal destination positions for the current
   // selection. Recomputed cheaply on each render — the rules engine is
@@ -536,10 +546,10 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
 
       {(() => {
         // 2026-05-11 polish: keep the opponent's roll visible until the
-        // player rolls again. The dice's "click to end turn" hit-rect
-        // is rendered separately by DiceEndTurnHitArea further down so
-        // it sits above the per-position hit areas (the bar in
-        // particular covers the centre of the board).
+        // player rolls again. The dice's click hit-rect is rendered
+        // separately by DiceClickArea further down so it sits above
+        // the per-position hit areas (the bar in particular covers
+        // the centre of the board).
         const previousSide: 'white' | 'black' = state.sideToMove === 'white' ? 'black' : 'white';
         return (
           <DiceTray
@@ -547,7 +557,7 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
             side={state.sideToMove}
             previousDice={state.previousDice}
             previousSide={previousSide}
-            endTurnEnabled={endTurnEnabled}
+            action={diceAction}
           />
         );
       })()}
@@ -656,13 +666,16 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
         onKeyDown={handlePositionKeyDown}
       />
 
-      {/* Dice "click to end turn" hit area — drawn AFTER all the
-          per-position hit areas so it sits on top of them. Without
-          this layering the bar hit area (which spans the entire
-          centre column) catches the click first and the dice never
-          fire. 2026-05-11. */}
-      {endTurnEnabled ? (
-        <DiceEndTurnHitArea onEndTurn={() => dispatch({ type: 'EndTurn' })} />
+      {/* Dice click hit area — drawn AFTER all the per-position hit
+          areas so it sits on top of them. Without this layering the
+          bar hit area (which spans the entire centre column) catches
+          the click first and the dice never fire. Dispatches either
+          EndTurn or RollDice depending on `diceAction`. 2026-05-11. */}
+      {diceAction !== null ? (
+        <DiceClickArea
+          action={diceAction}
+          onClick={() => dispatch({ type: diceAction === 'end-turn' ? 'EndTurn' : 'RollDice' })}
+        />
       ) : null}
 
       {/* Visible CHECKER_RADIUS reference for layout asserts in tests */}

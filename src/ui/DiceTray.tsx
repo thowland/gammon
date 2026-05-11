@@ -25,14 +25,22 @@ export interface DiceTrayProps {
    */
   readonly previousSide?: Side;
   /**
-   * When true, draw the pulsing "ready to end turn" ring around the
-   * dice. The actual click hit-rect is rendered separately by `Board`
-   * (see `DiceEndTurnHitArea`) AFTER the per-position hit areas so it
-   * sits on top of them — the bar hit area otherwise covers the
-   * centre of the board and would intercept the click first.
+   * Action the dice tray click should trigger, drives the pulsing
+   * "actionable" ring around the dice:
+   *   - 'end-turn' — human has consumed every legal play; clicking
+   *     commits the turn.
+   *   - 'roll'     — opponent just finished and the human hasn't rolled
+   *     yet; clicking the stale opponent dice rolls a fresh pair.
+   *   - null       — no action, no ring.
+   * The actual click hit-rect is rendered separately by `Board` (see
+   * `DiceClickArea`) AFTER the per-position hit areas so it sits on
+   * top of them — the bar hit area otherwise covers the centre of
+   * the board and would intercept the click first.
    */
-  readonly endTurnEnabled?: boolean;
+  readonly action?: DiceAction | null;
 }
+
+export type DiceAction = 'end-turn' | 'roll';
 
 /** Geometry of the dice region — shared by `DiceTray` (the visual)
  *  and `DiceEndTurnHitArea` (the click target rendered separately by
@@ -57,25 +65,29 @@ export function diceTrayHitRect(): {
   };
 }
 
-export interface DiceEndTurnHitAreaProps {
-  readonly onEndTurn: () => void;
+export interface DiceClickAreaProps {
+  readonly action: DiceAction;
+  readonly onClick: () => void;
 }
 
-/** Click target for "click the dice to end your turn." Rendered by
- *  Board AFTER all per-position hit areas so it sits on top. */
-export function DiceEndTurnHitArea({ onEndTurn }: DiceEndTurnHitAreaProps): ReactElement {
+/** Click target for "click the dice to {end turn | roll}." Rendered by
+ *  Board AFTER all per-position hit areas so it sits on top of the
+ *  bar / off hit areas which would otherwise intercept the click. */
+export function DiceClickArea({ action, onClick }: DiceClickAreaProps): ReactElement {
   const r = diceTrayHitRect();
+  const label = action === 'end-turn' ? 'End turn' : 'Roll dice';
   return (
     <rect
-      data-testid="dice-end-turn-hit"
+      data-testid="dice-click-hit"
+      data-action={action}
       x={r.x}
       y={r.y}
       width={r.width}
       height={r.height}
       fill="transparent"
       style={{ cursor: 'pointer' }}
-      onClick={onEndTurn}
-      aria-label="End turn"
+      onClick={onClick}
+      aria-label={label}
       role="button"
     />
   );
@@ -110,7 +122,7 @@ export function DiceTray({
   side,
   previousDice = null,
   previousSide,
-  endTurnEnabled = false,
+  action = null,
 }: DiceTrayProps): ReactElement {
   // Anchor near the centre of the playing field, just inside the bar.
   const cx = OFF_TRAY_WIDTH + 6 * POINT_WIDTH + BAR_WIDTH / 2;
@@ -148,15 +160,16 @@ export function DiceTray({
 
   return (
     <g data-testid="dice-tray" data-side={renderedSide} data-stale={stale ? 'true' : 'false'}>
-      {/* Pulsing ring around the dice when clickable as end-turn.
+      {/* Pulsing gold ring around the dice when the tray is clickable.
           The actual click hit-rect is rendered separately by Board
-          (see `DiceEndTurnHitArea`) so it sits above the per-position
-          hit areas — the bar hit area covers the centre of the board
-          and would otherwise intercept the click first. */}
-      {endTurnEnabled ? (
+          (see `DiceClickArea`) so it sits above the per-position hit
+          areas — the bar hit area covers the centre of the board and
+          would otherwise intercept the click first. */}
+      {action !== null ? (
         <rect
           className="gammon-dice-action-ring"
-          data-testid="dice-end-turn-ring"
+          data-testid="dice-action-ring"
+          data-action={action}
           {...diceTrayHitRect()}
           rx={8}
           ry={8}
