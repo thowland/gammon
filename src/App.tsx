@@ -7,6 +7,7 @@ import { MoveLogDialog } from './ui/MoveLogDialog';
 import { PipCount } from './ui/PipCount';
 import { PrimaryActions } from './ui/PrimaryActions';
 import { ResignDialog } from './ui/ResignDialog';
+import { RotateHint } from './ui/RotateHint';
 import { RulesHelp } from './ui/RulesHelp';
 import { Scoreboard } from './ui/Scoreboard';
 import { SettingsPanel, type SettingsSection } from './ui/SettingsPanel';
@@ -234,6 +235,7 @@ function AppShell(): ReactElement {
         <RulesHelp open={helpOpen} onClose={closeHelp} />
         <MoveLogDialog open={moveLogOpen} onClose={closeMoveLog} />
         <ResignDialog open={resignOpen} onConfirm={confirmResign} onCancel={closeResign} />
+        <RotateHint />
       </main>
     </GameContext.Provider>
   );

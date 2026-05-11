@@ -46,19 +46,26 @@
   /* ADR-0014 — primary action button sizing. The 56 px height
      matches a comfortable thumb landing on iPad and stays under a
      standard browser bookmark bar; the 120 px width gives the labels
-     room to breathe at 18 px. iPad (≤ 1279 px) drops to 112 × 48. */
+     room to breathe at 18 px. iPad (≤ 1279 px) drops to 112 × 48.
+     ADR-0018 adds a phone-landscape size (height ≤ 500 px) of 80 × 40
+     so the whole header strip can shrink to ~40 px and leave maximum
+     height for the board on a short iPhone-landscape viewport. */
   --gammon-primary-button-w: 120px;
   --gammon-primary-button-h: 56px;
   --gammon-primary-button-w-ipad: 112px;
   --gammon-primary-button-h-ipad: 48px;
+  --gammon-primary-button-w-phone: 80px;
+  --gammon-primary-button-h-phone: 36px;
   --gammon-primary-strip-h: 56px;
   --gammon-primary-strip-h-ipad: 48px;
+  --gammon-primary-strip-h-phone: 40px;
 
   /* ADR-0014 — hamburger trigger and right-column sizing. */
   --gammon-hamburger-size: 44px;
   --gammon-side-min-width: 260px;
   --gammon-side-min-width-ipad: 240px;
   --gammon-turn-indicator-h: 64px;
+  --gammon-turn-indicator-h-phone: 36px;
 
   /* Font stacks (mirror themes/traditional.ts). */
   --gammon-font-serif:
@@ -126,7 +133,12 @@ button:disabled {
   grid-template-columns: 1fr;
   grid-template-rows: 1fr;
   width: 100vw;
+  /* `100dvh` (dynamic viewport) — iOS Safari's collapsing URL bar
+     shrinks the visual viewport at runtime; using `100vh` would
+     overflow the board under the toolbar on phones. ADR-0018.
+     Falls back to `100vh` on older browsers via cascade order. */
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   background: transparent;
   padding: 0;
@@ -191,6 +203,95 @@ button:disabled {
   align-items: center;
   gap: var(--gammon-space-lg);
   min-width: 0;
+}
+
+/* ---------- Rotate-phone hint overlay (ADR-0018) ----------------- */
+/*
+ * Hidden by default; shown only when the viewport is narrow AND tall
+ * (i.e., a phone held in portrait). Sits above everything (z-index
+ * higher than modals) and intercepts pointer events so a stray tap
+ * during portrait can't accidentally fire on the hidden board.
+ */
+.gammon-rotate-hint {
+  display: none;
+}
+
+@media (orientation: portrait) and (max-width: 500px) {
+  .gammon-rotate-hint {
+    display: flex;
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: linear-gradient(180deg, var(--gammon-page-bg-start), var(--gammon-page-bg-end));
+    color: #f0e6d2;
+    font-family: var(--gammon-font-sans);
+    text-align: center;
+  }
+}
+
+.gammon-rotate-hint-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  max-width: 320px;
+}
+
+.gammon-rotate-hint-icon {
+  color: #f4d35e;
+}
+
+.gammon-rotate-hint-title {
+  font-family: var(--gammon-font-serif);
+  font-size: 22px;
+  margin: 0;
+  color: #f4d35e;
+}
+
+.gammon-rotate-hint-body {
+  margin: 0;
+  font-size: 15px;
+  color: #d8c5a0;
+}
+
+/* ---------- Phone-landscape compact layout (ADR-0018) ------------- */
+/*
+ * Trigger: viewport height ≤ 500 px. iPhones in landscape are
+ * ~390–430 px tall; iPads in landscape are 820 px+. The same query
+ * also catches a desktop browser window resized to a short height,
+ * which gracefully gets the compact treatment.
+ *
+ * Changes:
+ *   - Header strip drops to 40 px.
+ *   - Roll/Done button shrinks to 80 × 36.
+ *   - Turn indicator switches to short-form labels via the
+ *     `.gammon-turn-indicator-label-{long,short}` pair.
+ *   - Scoreboard + PipCount are hidden in the header (they're
+ *     surfaced inside the hamburger menu for phone — see the
+ *     `.gammon-menu-info` rules below).
+ *   - Header gap tightens.
+ */
+@media (max-height: 500px) {
+  .gammon-header {
+    min-height: var(--gammon-primary-strip-h-phone);
+    gap: var(--gammon-space-sm);
+  }
+
+  .gammon-header-actions {
+    flex-basis: var(--gammon-primary-button-w-phone);
+  }
+
+  .gammon-header-status .scoreboard,
+  .gammon-header-status .pip-count {
+    display: none;
+  }
+
+  .gammon-header-status {
+    gap: var(--gammon-space-sm);
+  }
 }
 
 .gammon-header-message {
@@ -264,6 +365,15 @@ button:disabled {
   }
 }
 
+@media (max-height: 500px) {
+  .gammon-primary-button {
+    width: var(--gammon-primary-button-w-phone);
+    height: var(--gammon-primary-button-h-phone);
+    font-size: 14px;
+    border-radius: 6px;
+  }
+}
+
 .gammon-primary-button:hover:not(:disabled) {
   background: linear-gradient(180deg, #e8c388, #b58a48);
 }
@@ -327,6 +437,27 @@ button:disabled {
   border-top: 1px solid rgba(216, 197, 160, 0.18);
   margin: 4px 0;
   height: 0;
+}
+
+/* Phone-landscape only: read-only info group at the top of the
+   hamburger menu carrying Scoreboard + PipCount that we hide from
+   the compact header. Hidden on larger screens. ADR-0018. */
+.gammon-menu-info {
+  display: none;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px 0;
+}
+.gammon-menu-info .scoreboard,
+.gammon-menu-info .pip-count {
+  flex-wrap: wrap;
+  font-size: 13px;
+  min-width: 0;
+}
+@media (max-height: 500px) {
+  .gammon-menu-info {
+    display: flex;
+  }
 }
 
 .gammon-menu-item {
@@ -397,6 +528,28 @@ button:disabled {
   .gammon-turn-indicator {
     font-size: 20px;
     min-width: 160px;
+  }
+}
+
+@media (max-height: 500px) {
+  .gammon-turn-indicator {
+    height: var(--gammon-turn-indicator-h-phone);
+    font-size: 14px;
+    min-width: 50px;
+  }
+}
+
+/* Long/short label pair — JSX renders both, CSS shows one. ADR-0018. */
+.gammon-turn-indicator-label-short {
+  display: none;
+}
+
+@media (max-height: 500px) {
+  .gammon-turn-indicator-label-long {
+    display: none;
+  }
+  .gammon-turn-indicator-label-short {
+    display: inline;
   }
 }
 

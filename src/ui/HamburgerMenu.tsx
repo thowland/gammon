@@ -10,6 +10,8 @@ import {
 } from 'react';
 import { useGameDispatch, useGameState } from './GameProvider';
 import { useFocusTrap } from './useFocusTrap';
+import { PipCount } from './PipCount';
+import { Scoreboard } from './Scoreboard';
 
 export interface HamburgerMenuProps {
   /** Called when the user picks "Settings". */
@@ -251,6 +253,17 @@ export function HamburgerMenu({
           tabIndex={-1}
           onKeyDown={onMenuKeyDown}
         >
+          {/* Phone-landscape (height ≤ 500 px) hides the header
+              Scoreboard + PipCount; we surface them here instead so
+              the player can still see the match score and pip counts.
+              On larger screens the wrapper hides itself via CSS (the
+              divider too) so the menu stays focused on actions.
+              ADR-0018. */}
+          <div className="gammon-menu-info" data-testid="hamburger-menu-info">
+            <Scoreboard />
+            <PipCount />
+            <div className="gammon-menu-divider" role="separator" aria-hidden="true" />
+          </div>
           <MenuGroup>
             <MenuItem testid="undo-button" disabled={!undoEnabled} onSelect={handleUndo}>
               Undo last die

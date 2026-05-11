@@ -15,6 +15,10 @@ export default defineConfig({
     {
       name: 'desktop-chrome',
       use: { ...devices['Desktop Chrome'] },
+      // The iPhone-landscape spec asserts the compact layout's
+      // viewport-driven CSS — only meaningful under the iphone-
+      // landscape project, which uses a short device profile.
+      testIgnore: /iphone\.spec\.ts$/,
     },
     {
       // PRD §3.8: landscape-primary layout. The iPad project runs the
@@ -23,6 +27,16 @@ export default defineConfig({
       // / ADR-0012).
       name: 'ipad-safari',
       use: { ...devices['iPad (gen 7) landscape'] },
+      testIgnore: /iphone\.spec\.ts$/,
+    },
+    {
+      // ADR-0018: iPhone-landscape compact layout. Activates the
+      // `(max-height: 500 px)` media query — header shrinks to 40 px,
+      // Roll/Done to 80×36, scoreboard + pip count move into the
+      // hamburger menu. Tests live under tests/e2e/iphone.spec.ts.
+      name: 'iphone-landscape',
+      use: { ...devices['iPhone 14 landscape'] },
+      testMatch: /iphone\.spec\.ts$/,
     },
   ],
   webServer: {

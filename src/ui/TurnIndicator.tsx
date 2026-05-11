@@ -39,15 +39,19 @@ export function TurnIndicator(): ReactElement {
 
   let dataTurn: 'human' | 'ai' | 'over';
   let label: string;
+  let shortLabel: string;
   if (gameOver) {
     dataTurn = 'over';
     label = 'Game over';
+    shortLabel = 'Over';
   } else if (isHumanTurn) {
     dataTurn = 'human';
     label = 'Your turn';
+    shortLabel = 'You';
   } else {
     dataTurn = 'ai';
     label = "Computer's turn";
+    shortLabel = 'CPU';
   }
 
   // Danced-notice — shown when the previous side just forfeited via a
@@ -66,12 +70,23 @@ export function TurnIndicator(): ReactElement {
           and e2e tests keep finding the live-region. The user-facing
           text is the new "Your turn" wording; the assertion-friendly
           attribute carries the raw side identifier. */}
+      {/* Long + short labels — phone-landscape layout (height ≤ 500
+          px) hides the long one and shows the short, ADR-0018. The
+          test-id stays on the long label so existing assertions keep
+          finding "Your turn" / "Computer's turn" / "Game over". */}
       <span
-        className="gammon-turn-indicator-label"
+        className="gammon-turn-indicator-label gammon-turn-indicator-label-long"
         data-testid="side-to-move"
         data-side={state.sideToMove}
       >
         {label}
+      </span>
+      <span
+        className="gammon-turn-indicator-label-short"
+        data-testid="side-to-move-short"
+        aria-hidden="true"
+      >
+        {shortLabel}
       </span>
       {danced ? (
         <span
