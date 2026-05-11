@@ -169,7 +169,19 @@ button:disabled {
 }
 
 .gammon-header-actions {
-  flex: 0 0 auto;
+  /* Fixed-width slot for Roll/Done so the swap from one to the other
+     (and the empty state on the AI's turn) doesn't push the rest of
+     the header sideways. Width matches the primary button. */
+  flex: 0 0 var(--gammon-primary-button-w);
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+@media (max-width: 1279px) {
+  .gammon-header-actions {
+    flex-basis: var(--gammon-primary-button-w-ipad);
+  }
 }
 
 .gammon-header-status {
@@ -177,9 +189,8 @@ button:disabled {
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: var(--gammon-space-md);
+  gap: var(--gammon-space-lg);
   min-width: 0;
-  flex-wrap: wrap;
 }
 
 .gammon-header-message {
@@ -362,38 +373,43 @@ button:disabled {
 /* ---------- Turn indicator (ADR-0014) ----------------------------- */
 
 .gammon-turn-indicator {
+  /* Fixed-width text slot so flipping between "Your turn" / "Computer's
+     turn" / "Game over" doesn't shift the rest of the header. Plain
+     text — no border, no gradient — so it doesn't look clickable. The
+     active-side cue lives in the text colour instead. */
   height: var(--gammon-turn-indicator-h);
+  min-width: 180px;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  border: 1px solid rgba(216, 197, 160, 0.22);
-  border-radius: 8px;
-  padding: 0 12px;
+  padding: 0 4px;
   font-family: var(--gammon-font-serif);
   font-size: 22px;
   font-weight: 600;
   color: #f0e6d2;
-  text-align: center;
-  background: linear-gradient(180deg, rgba(40, 30, 18, 0.5), rgba(20, 14, 8, 0.5));
+  text-align: left;
+  background: transparent;
+  border: none;
 }
 
 @media (max-width: 1279px) {
   .gammon-turn-indicator {
     font-size: 20px;
+    min-width: 160px;
   }
 }
 
 .gammon-turn-indicator[data-turn='human'] {
-  background: linear-gradient(180deg, rgba(168, 216, 168, 0.12), rgba(40, 30, 18, 0.5));
+  color: #c8e6c8;
 }
 
 .gammon-turn-indicator[data-turn='ai'] {
-  background: linear-gradient(180deg, rgba(216, 168, 168, 0.12), rgba(40, 30, 18, 0.5));
+  color: #e6c8c8;
 }
 
 .gammon-turn-indicator[data-turn='over'] {
-  background: linear-gradient(180deg, rgba(244, 211, 94, 0.15), rgba(40, 30, 18, 0.5));
+  color: #f4d35e;
 }
 
 .gammon-turn-indicator-danced {
@@ -450,10 +466,13 @@ button:disabled {
   }
 }
 
-/* ---------- Header chrome surfaces (scoreboard, pip count) -------- */
+/* ---------- Header chrome surfaces (scoreboard, pip count) --------
+   2026-05-11 polish: in the header these are read-only text, NOT
+   buttons. No border, no gradient — they sit on the leather background
+   as labels. The `.controls` and `.move-log` skins keep their boxed
+   look because they appear inside modals where a panel surface reads
+   correctly. */
 
-.scoreboard,
-.pip-count,
 .controls,
 .move-log {
   background: linear-gradient(180deg, rgba(40, 30, 18, 0.7), rgba(20, 14, 8, 0.7));
@@ -463,12 +482,22 @@ button:disabled {
   color: #f0e6d2;
 }
 
+.scoreboard,
+.pip-count {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: #d8c5a0;
+}
+
 .scoreboard {
   display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
+  gap: 14px;
   align-items: center;
   font-family: var(--gammon-font-serif);
+  font-size: 14px;
+  min-width: 220px;
+  white-space: nowrap;
 }
 
 .scoreboard-target {
@@ -481,6 +510,8 @@ button:disabled {
   gap: 12px;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
+  min-width: 140px;
+  white-space: nowrap;
 }
 
 .controls {
@@ -800,6 +831,22 @@ button:disabled {
   100% {
     transform: rotate(0) scale(1);
   }
+}
+
+/* Pulsing ring around the dice tray when all dice are spent and the
+   tray is acting as an end-turn click target. 2026-05-11 polish. */
+@keyframes gammon-dice-action-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+.gammon-dice-action-ring {
+  animation: gammon-dice-action-pulse 1400ms ease-in-out infinite;
 }
 
 .gammon-die.tumbling {

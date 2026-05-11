@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { type PointIndex, type Position, isPointIndex, isPosition } from '../rules/board';
 import { legalDestinationsFrom } from '../rules/moves';
+import { canExtendTurn } from '../state/game';
 import { GRADIENT_IDS } from '../themes';
 import { traditionalColors as colors } from '../themes/traditional';
 import { useGameDispatch, useGameState } from './GameProvider';
@@ -497,7 +498,26 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
           mirroring the pre-refactor look. */}
       <StackCountLabels board={state.board} />
 
-      <DiceTray dice={state.dice} side={state.sideToMove} />
+      {(() => {
+        // 2026-05-11 polish: keep the opponent's roll visible until the
+        // player rolls again, and let the dice tray itself end the turn
+        // when there's nothing left to play.
+        const isHumanTurn = state.sideToMove === state.humanSide;
+        const gameOver = state.gameResult !== null;
+        const diceRolled = state.dice !== null;
+        const endTurnEnabled = diceRolled && isHumanTurn && !gameOver && !canExtendTurn(state);
+        const previousSide: 'white' | 'black' = state.sideToMove === 'white' ? 'black' : 'white';
+        return (
+          <DiceTray
+            dice={state.dice}
+            side={state.sideToMove}
+            previousDice={state.previousDice}
+            previousSide={previousSide}
+            endTurnEnabled={endTurnEnabled}
+            onEndTurn={() => dispatch({ type: 'EndTurn' })}
+          />
+        );
+      })()}
 
       {/*
         Legal-target overlay — Sprint 11 fit-and-finish (ADR-0014).

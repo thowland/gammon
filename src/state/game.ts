@@ -292,11 +292,18 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
         board: state.board,
         diceRemaining,
       };
+      // 2026-05-11 UX polish: when the rolling side has checkers on
+      // the bar, auto-select 'bar' as the move source. Bar-entry is
+      // the only legal move while a side has any checker on the bar,
+      // so this saves the user a redundant tap. Applied uniformly
+      // regardless of human/AI; the AI dispatches MoveChecker directly
+      // and ignores selection, so this is purely a human-side UX win.
+      const autoSelect: Position | null = state.board.bar[state.sideToMove] > 0 ? 'bar' : null;
       return {
         ...state,
         dice,
         diceRemaining,
-        selection: null,
+        selection: autoSelect,
         lastTurnDanced: null,
         turnSnapshots: [startSnapshot],
         turnMoves: [],
@@ -577,11 +584,16 @@ function reduceMove(state: GameState, from: Position, to: Position): GameState {
     );
     if (state.dice !== null) nextPreviousDice = state.dice;
   }
+  // 2026-05-11 UX polish: if the side-to-move still has checkers on
+  // the bar after this move, keep 'bar' selected — the only legal
+  // next move is bar-entry again. Saves a tap when entering multiple
+  // checkers off the bar.
+  const stillOnBar = board.bar[state.sideToMove] > 0;
   return {
     ...state,
     board,
     diceRemaining: nextDice,
-    selection: null,
+    selection: stillOnBar && !gameResult ? 'bar' : null,
     lastTurnDanced: null,
     gameResult,
     turnSnapshots: nextSnapshots,

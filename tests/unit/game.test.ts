@@ -61,6 +61,30 @@ describe('state/game: RollDice', () => {
     s = reduce(s, { type: 'RollDice' }, rng);
     expect(s.selection).toBeNull();
   });
+
+  it("auto-selects 'bar' when the rolling side has bar checkers (2026-05-11 UX polish)", () => {
+    // Place a white checker on the bar; rolling should auto-select 'bar'
+    // so the human doesn't have to tap the bar before placing on a
+    // re-entry point. Selecting anything else is illegal anyway under
+    // bar-priority rules.
+    const rng = seededRng(1);
+    const base = initialGameState();
+    const withBar = {
+      ...base,
+      board: {
+        ...base.board,
+        bar: { ...base.board.bar, white: 1 },
+      },
+    };
+    const rolled = reduce(withBar, { type: 'RollDice' }, rng);
+    expect(rolled.selection).toBe('bar');
+  });
+
+  it("does not auto-select 'bar' on a normal roll (no bar checkers)", () => {
+    const rng = seededRng(1);
+    const rolled = reduce(initialGameState(), { type: 'RollDice' }, rng);
+    expect(rolled.selection).toBeNull();
+  });
 });
 
 describe('state/game: MoveChecker', () => {

@@ -40,6 +40,30 @@ export const CHECKER_RADIUS = Math.floor(POINT_WIDTH / 2) - 4;
 export const TOP_MARGIN = 20;
 export const BOTTOM_MARGIN = 20;
 
+/**
+ * Visible cap for stacked checkers — stacks taller than this render
+ * the bottom `STACK_VISIBLE_CAP` discs and a "+N" overflow label.
+ * Mirrored in `CheckersLayer.tsx`'s `visibleAt` (slot.stackIndex < 5)
+ * and `StackCountLabels.tsx`. The stack-y helpers below clamp at this
+ * cap so over-cap slots park BEHIND the visible top instead of
+ * floating off into space — see ADR-0015 §5 and the 2026-05-11
+ * over-cap animation polish.
+ */
+export const STACK_VISIBLE_CAP = 5;
+
+/**
+ * Clamp a stack index to the visible cap so over-cap slots share
+ * coordinates with the topmost visible checker. They render with
+ * opacity 0 (CheckersLayer hides them), so the visual effect is "they
+ * sit behind the visible top." When one of them moves out of the
+ * stack, its source coords are right behind the visible cap instead
+ * of off in the middle of the board, so the slide animation looks
+ * like a checker peeling off the top of the stack.
+ */
+function clampStack(stackIndex: number): number {
+  return stackIndex < STACK_VISIBLE_CAP ? stackIndex : STACK_VISIBLE_CAP - 1;
+}
+
 /** Result of {@link pointGeometry}: where to draw a point's triangle and stack. */
 export interface PointGeometry {
   /** Top-left x of the point's column. */
@@ -103,13 +127,18 @@ export function pointGeometry(n: PointIndex): PointGeometry {
 /**
  * Y-coordinate of the centre of the i-th checker stacked on point `n`,
  * counting from the wide-base end. i = 0 is the bottom checker.
+ *
+ * Over-cap stack indices (>= STACK_VISIBLE_CAP) clamp to the topmost
+ * visible position so invisible slots park behind the visible top
+ * instead of floating off-stack — see ADR-0015 §5 and `clampStack`.
  */
 export function checkerStackY(n: PointIndex, stackIndex: number): number {
   const geom = pointGeometry(n);
   const step = CHECKER_RADIUS * 2;
+  const i = clampStack(stackIndex);
   return geom.pointsDown
-    ? geom.baseY + CHECKER_RADIUS + stackIndex * step
-    : geom.baseY - CHECKER_RADIUS - stackIndex * step;
+    ? geom.baseY + CHECKER_RADIUS + i * step
+    : geom.baseY - CHECKER_RADIUS - i * step;
 }
 
 /** Centre of the bar zone (per side), used for stacking bar checkers. */
@@ -131,12 +160,15 @@ export function barStackY(side: 'white' | 'black', stackIndex: number): number {
   // White checkers sent to the bar appear in the bottom half (white's
   // direction is 24 -> 1 -> bar -> 24's home), black in the top half.
   // For Sprint 2 we just put them in distinct halves so they don't overlap.
+  // Over-cap clamping (see clampStack) keeps invisible bar slots stacked
+  // behind the visible top instead of marching off the bar tray.
   const center = barCenter();
   const step = CHECKER_RADIUS * 2;
+  const i = clampStack(stackIndex);
   if (side === 'white') {
-    return center.bottomY - stackIndex * step;
+    return center.bottomY - i * step;
   }
-  return center.topY + stackIndex * step;
+  return center.topY + i * step;
 }
 
 /** Geometry for the off-tray (a vertical column outside the playing field). */
@@ -163,7 +195,12 @@ export function offStackY(side: 'white' | 'black', stackIndex: number): number {
   const tray = offTrayGeometry(side);
   // Half-height bands so 15 fit easily.
   const step = CHECKER_RADIUS;
-  return tray.y + CHECKER_RADIUS + stackIndex * step;
+  // Clamp at the visible cap so over-cap off-tray slots park behind
+  // the visible top — same rationale as `checkerStackY` /
+  // `barStackY`. The "+N" overflow label in StackCountLabels picks
+  // up the over-cap count.
+  const i = clampStack(stackIndex);
+  return tray.y + CHECKER_RADIUS + i * step;
 }
 
 /** Test-id string used by component and e2e tests to find a position. */

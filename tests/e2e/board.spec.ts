@@ -328,10 +328,13 @@ test('Sprint 4 — rolling on a closed-board dance immediately ends the turn', a
   await expect(page.getByTestId('side-to-move')).toHaveAttribute('data-side', 'white');
   await expect(page.getByTestId('danced-notice')).toBeVisible();
   await expect(page.getByTestId('danced-notice')).toHaveAttribute('data-danced-side', 'black');
-  // ADR-0014: dice render nothing while `dice === null` (after a
-  // dance). Both die elements should be gone from the DOM.
-  await expect(page.getByTestId('die-1')).toHaveCount(0);
-  await expect(page.getByTestId('die-2')).toHaveCount(0);
+  // 2026-05-11 polish: the dice that caused the dance persist visually
+  // (state.previousDice) until the next side rolls, so the user can
+  // see what the opponent actually rolled. The tray carries
+  // data-stale="true" to mark this state, and the side colour is the
+  // side that rolled them (black here).
+  await expect(page.getByTestId('dice-tray')).toHaveAttribute('data-stale', 'true');
+  await expect(page.getByTestId('dice-tray')).toHaveAttribute('data-side', 'black');
 });
 
 test('Sprint 5 — bearing off the 15th checker shows the GameOverPanel; New Game resets', async ({

@@ -6,28 +6,49 @@ import { traditionalColors as colors } from '../themes/traditional';
 import { BAR_WIDTH, BOARD_HEIGHT, OFF_TRAY_WIDTH, POINT_WIDTH } from './layout';
 
 export interface DiceTrayProps {
+  /** Current turn's roll. Null until the active side rolls. */
   readonly dice: Dice | null;
   /**
-   * The side that rolled the current dice (also the side-to-move when
-   * dice are non-null). Used to colour-code the dice — ivory for
-   * white, dark walnut for black. When `dice === null` this prop has
-   * no visible effect (the dice render nothing in that state).
+   * Side associated with `dice` — drives the colour. When `dice` is
+   * null this prop has no visible effect.
    */
   readonly side: Side;
+  /**
+   * Previous turn's roll, preserved by the reducer on `EndTurn` so we
+   * can keep the opponent's dice on the table until the player rolls
+   * again. Shown only when `dice` is null and `previousDice` is set.
+   */
+  readonly previousDice?: Dice | null;
+  /**
+   * Side that rolled `previousDice`. Required if `previousDice` is
+   * non-null so the dice carry the right colour cue.
+   */
+  readonly previousSide?: Side;
+  /**
+   * When true, the dice tray itself becomes a click target that fires
+   * `onEndTurn` — same effect as pressing the Done button. Used after
+   * the human has consumed every legal play of the turn so they can
+   * commit straight from the dice without travelling to the header.
+   */
+  readonly endTurnEnabled?: boolean;
+  /** Click handler used when `endTurnEnabled` is true. */
+  readonly onEndTurn?: () => void;
 }
 
 /**
  * Dice display, drawn near the centre of the board.
  *
- * Sprint 11 fit-and-finish (ADR-0014):
- *   - When `dice === null` we render NOTHING in the dice slot — no
- *     placeholder rect, no "–" character. The slot keeps its layout
- *     anchor (so other elements don't reflow) but is visually empty.
- *   - The dice are colour-coded by the side that rolled them. White
- *     player rolls ivory dice with dark pips (the prior look); black
- *     player rolls dark walnut dice with cream pips. The colour is the
- *     "whose roll is this" cue that replaces the old separate "previous
- *     dice" tray.
+ * Behaviour:
+ *   - When `dice` is set, render this turn's roll in the active side's
+ *     colour.
+ *   - When `dice` is null but `previousDice` is set, render the
+ *     previous turn's roll dimmed and in the previous side's colour
+ *     (so the opponent's roll stays visible until the player rolls
+ *     again — UX requested in 2026-05-11 follow-up).
+ *   - When `endTurnEnabled` is true, an invisible hit rect over the
+ *     dice region intercepts clicks and fires `onEndTurn` (same as
+ *     pressing Done). A subtle pulsing ring around the dice tells the
+ *     user the dice are now actionable.
  *
  * Visual primitives unchanged from Sprint 9:
  *   - dice render with a subtle vertical gradient and a soft drop
@@ -38,7 +59,14 @@ export interface DiceTrayProps {
  *     a `tumbling` class flagged for the duration of the animation,
  *     keyed off transitions of `dice` from null → value.
  */
-export function DiceTray({ dice, side }: DiceTrayProps): ReactElement {
+export function DiceTray({
+  dice,
+  side,
+  previousDice = null,
+  previousSide,
+  endTurnEnabled = false,
+  onEndTurn,
+}: DiceTrayProps): ReactElement {
   // Anchor near the centre of the playing field, just inside the bar.
   const cx = OFF_TRAY_WIDTH + 6 * POINT_WIDTH + BAR_WIDTH / 2;
   const cy = BOARD_HEIGHT / 2;
@@ -59,19 +87,57 @@ export function DiceTray({ dice, side }: DiceTrayProps): ReactElement {
     prevDiceRef.current = dice;
   }, [dice]);
 
-  // When dice are null we still render the wrapper <g> (so tests can
-  // find it and so the document order stays stable) but the children
-  // are empty. No placeholder rects, no "–" glyph.
+  // Resolve which dice (if any) to render and the corresponding side.
+  // Current dice take priority; otherwise show the previous roll dimly.
+  let renderedDice: Dice | null = null;
+  let renderedSide: Side = side;
+  let stale = false;
+  if (dice) {
+    renderedDice = dice;
+    renderedSide = side;
+  } else if (previousDice && previousSide) {
+    renderedDice = previousDice;
+    renderedSide = previousSide;
+    stale = true;
+  }
+
+  // Dice region geometry — used for the click hit-rect when end-turn
+  // is enabled and for the actionable-state ring.
+  const trayWidth = size * 2 + gap;
+  const trayHeight = size;
+  const trayX = cx - trayWidth / 2;
+  const trayY = cy - trayHeight / 2;
+  const padding = 8;
+
+  const interactive = endTurnEnabled && onEndTurn !== undefined;
+
   return (
-    <g data-testid="dice-tray" data-side={side}>
-      {dice ? (
-        <>
+    <g data-testid="dice-tray" data-side={renderedSide} data-stale={stale ? 'true' : 'false'}>
+      {/* Pulsing ring around the dice when clickable as end-turn. */}
+      {interactive ? (
+        <rect
+          className="gammon-dice-action-ring"
+          data-testid="dice-end-turn-ring"
+          x={trayX - padding}
+          y={trayY - padding}
+          width={trayWidth + padding * 2}
+          height={trayHeight + padding * 2}
+          rx={8}
+          ry={8}
+          fill="none"
+          stroke="#f4d35e"
+          strokeWidth={2}
+          pointerEvents="none"
+        />
+      ) : null}
+      {renderedDice ? (
+        <g opacity={stale ? 0.55 : 1}>
           <Die
             x={cx - size - gap / 2}
             y={cy - size / 2}
             size={size}
-            value={dice.d1}
-            side={side}
+            value={renderedDice.d1}
+            side={renderedSide}
             testId="die-1"
             tumbleKey={tumbleKey}
           />
@@ -79,12 +145,28 @@ export function DiceTray({ dice, side }: DiceTrayProps): ReactElement {
             x={cx + gap / 2}
             y={cy - size / 2}
             size={size}
-            value={dice.d2}
-            side={side}
+            value={renderedDice.d2}
+            side={renderedSide}
             testId="die-2"
             tumbleKey={tumbleKey}
           />
-        </>
+        </g>
+      ) : null}
+      {/* Click hit-rect — last so it sits above the dice. Transparent
+          (no fill) but `pointerEvents` enables click capture. */}
+      {interactive ? (
+        <rect
+          data-testid="dice-end-turn-hit"
+          x={trayX - padding}
+          y={trayY - padding}
+          width={trayWidth + padding * 2}
+          height={trayHeight + padding * 2}
+          fill="transparent"
+          style={{ cursor: 'pointer' }}
+          onClick={onEndTurn}
+          aria-label="End turn"
+          role="button"
+        />
       ) : null}
     </g>
   );
