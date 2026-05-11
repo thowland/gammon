@@ -19,7 +19,7 @@ import { Bar } from './Bar';
 import { BoardDefs } from './BoardDefs';
 import { Checker } from './Checker';
 import { CheckersLayer } from './CheckersLayer';
-import { DiceTray } from './DiceTray';
+import { DiceEndTurnHitArea, DiceTray } from './DiceTray';
 import { OffTray } from './OffTray';
 import { Point } from './Point';
 import { ShowMovesOverlay } from './ShowMovesOverlay';
@@ -283,6 +283,17 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
   // Compute side currently held by drag-ghost, if any.
   const ghostSide = drag?.active && state.sideToMove ? state.sideToMove : null;
 
+  // "Click the dice tray to end the turn" gates on the same condition
+  // as the Done button: dice rolled, human's turn, not game-over, no
+  // legal play remains. Computed once here so both DiceTray (for the
+  // pulsing ring) and the separate end-turn hit area below the
+  // per-position hits can share it.
+  const endTurnEnabled =
+    state.dice !== null &&
+    state.sideToMove === state.humanSide &&
+    state.gameResult === null &&
+    !canExtendTurn(state);
+
   // Compute the set of legal destination positions for the current
   // selection. Recomputed cheaply on each render — the rules engine is
   // pure and small. Sprint 3 highlights only point destinations; bar
@@ -525,12 +536,10 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
 
       {(() => {
         // 2026-05-11 polish: keep the opponent's roll visible until the
-        // player rolls again, and let the dice tray itself end the turn
-        // when there's nothing left to play.
-        const isHumanTurn = state.sideToMove === state.humanSide;
-        const gameOver = state.gameResult !== null;
-        const diceRolled = state.dice !== null;
-        const endTurnEnabled = diceRolled && isHumanTurn && !gameOver && !canExtendTurn(state);
+        // player rolls again. The dice's "click to end turn" hit-rect
+        // is rendered separately by DiceEndTurnHitArea further down so
+        // it sits above the per-position hit areas (the bar in
+        // particular covers the centre of the board).
         const previousSide: 'white' | 'black' = state.sideToMove === 'white' ? 'black' : 'white';
         return (
           <DiceTray
@@ -539,7 +548,6 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
             previousDice={state.previousDice}
             previousSide={previousSide}
             endTurnEnabled={endTurnEnabled}
-            onEndTurn={() => dispatch({ type: 'EndTurn' })}
           />
         );
       })()}
@@ -647,6 +655,15 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
         legalTarget={legalTargets.has('off')}
         onKeyDown={handlePositionKeyDown}
       />
+
+      {/* Dice "click to end turn" hit area — drawn AFTER all the
+          per-position hit areas so it sits on top of them. Without
+          this layering the bar hit area (which spans the entire
+          centre column) catches the click first and the dice never
+          fire. 2026-05-11. */}
+      {endTurnEnabled ? (
+        <DiceEndTurnHitArea onEndTurn={() => dispatch({ type: 'EndTurn' })} />
+      ) : null}
 
       {/* Visible CHECKER_RADIUS reference for layout asserts in tests */}
       <desc>checker-radius:{CHECKER_RADIUS}</desc>

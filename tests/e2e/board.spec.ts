@@ -232,6 +232,32 @@ test('drag-and-drop moves a checker to the dropped position', async ({ page }) =
   await expect(whitesAt13).toHaveCount(4);
 });
 
+test('clicking the dice tray ends the turn when no legal play remains', async ({ page }) => {
+  // Seed dice rolled but diceRemaining empty, so canExtendTurn is
+  // false → the dice tray is the alternate end-turn target. Click it
+  // and confirm the turn handed off (sideToMove flips off white).
+  await seedState(page, { d1: 1, d2: 2 });
+  // Override diceRemaining so all dice register as already-played.
+  await page.evaluate(() => {
+    const raw = JSON.parse(localStorage.getItem('gammon:gameState') as string);
+    raw.diceRemaining = [];
+    localStorage.setItem('gammon:gameState', JSON.stringify(raw));
+  });
+  await page.reload();
+  await page.waitForSelector('[data-testid="board-svg"]');
+
+  await expect(page.getByTestId('dice-end-turn-hit')).toBeVisible();
+  await expect(page.getByTestId('dice-end-turn-ring')).toBeVisible();
+
+  await page.getByTestId('dice-end-turn-hit').click();
+  await expect
+    .poll(async () => {
+      const raw = await page.evaluate(() => localStorage.getItem('gammon:gameState'));
+      return raw ? JSON.parse(raw).sideToMove : null;
+    })
+    .not.toBe('white');
+});
+
 test('drag-and-drop with the real mouse API (exercises pointer capture)', async ({
   page,
   browserName,

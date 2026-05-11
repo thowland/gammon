@@ -25,14 +25,60 @@ export interface DiceTrayProps {
    */
   readonly previousSide?: Side;
   /**
-   * When true, the dice tray itself becomes a click target that fires
-   * `onEndTurn` — same effect as pressing the Done button. Used after
-   * the human has consumed every legal play of the turn so they can
-   * commit straight from the dice without travelling to the header.
+   * When true, draw the pulsing "ready to end turn" ring around the
+   * dice. The actual click hit-rect is rendered separately by `Board`
+   * (see `DiceEndTurnHitArea`) AFTER the per-position hit areas so it
+   * sits on top of them — the bar hit area otherwise covers the
+   * centre of the board and would intercept the click first.
    */
   readonly endTurnEnabled?: boolean;
-  /** Click handler used when `endTurnEnabled` is true. */
-  readonly onEndTurn?: () => void;
+}
+
+/** Geometry of the dice region — shared by `DiceTray` (the visual)
+ *  and `DiceEndTurnHitArea` (the click target rendered separately by
+ *  Board so it sits above the per-position hit areas). */
+export function diceTrayHitRect(): {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+} {
+  const cx = OFF_TRAY_WIDTH + 6 * POINT_WIDTH + BAR_WIDTH / 2;
+  const cy = BOARD_HEIGHT / 2;
+  const size = 36;
+  const gap = 14;
+  const padding = 8;
+  const w = size * 2 + gap;
+  return {
+    x: cx - w / 2 - padding,
+    y: cy - size / 2 - padding,
+    width: w + padding * 2,
+    height: size + padding * 2,
+  };
+}
+
+export interface DiceEndTurnHitAreaProps {
+  readonly onEndTurn: () => void;
+}
+
+/** Click target for "click the dice to end your turn." Rendered by
+ *  Board AFTER all per-position hit areas so it sits on top. */
+export function DiceEndTurnHitArea({ onEndTurn }: DiceEndTurnHitAreaProps): ReactElement {
+  const r = diceTrayHitRect();
+  return (
+    <rect
+      data-testid="dice-end-turn-hit"
+      x={r.x}
+      y={r.y}
+      width={r.width}
+      height={r.height}
+      fill="transparent"
+      style={{ cursor: 'pointer' }}
+      onClick={onEndTurn}
+      aria-label="End turn"
+      role="button"
+    />
+  );
 }
 
 /**
@@ -65,7 +111,6 @@ export function DiceTray({
   previousDice = null,
   previousSide,
   endTurnEnabled = false,
-  onEndTurn,
 }: DiceTrayProps): ReactElement {
   // Anchor near the centre of the playing field, just inside the bar.
   const cx = OFF_TRAY_WIDTH + 6 * POINT_WIDTH + BAR_WIDTH / 2;
@@ -101,27 +146,18 @@ export function DiceTray({
     stale = true;
   }
 
-  // Dice region geometry — used for the click hit-rect when end-turn
-  // is enabled and for the actionable-state ring.
-  const trayWidth = size * 2 + gap;
-  const trayHeight = size;
-  const trayX = cx - trayWidth / 2;
-  const trayY = cy - trayHeight / 2;
-  const padding = 8;
-
-  const interactive = endTurnEnabled && onEndTurn !== undefined;
-
   return (
     <g data-testid="dice-tray" data-side={renderedSide} data-stale={stale ? 'true' : 'false'}>
-      {/* Pulsing ring around the dice when clickable as end-turn. */}
-      {interactive ? (
+      {/* Pulsing ring around the dice when clickable as end-turn.
+          The actual click hit-rect is rendered separately by Board
+          (see `DiceEndTurnHitArea`) so it sits above the per-position
+          hit areas — the bar hit area covers the centre of the board
+          and would otherwise intercept the click first. */}
+      {endTurnEnabled ? (
         <rect
           className="gammon-dice-action-ring"
           data-testid="dice-end-turn-ring"
-          x={trayX - padding}
-          y={trayY - padding}
-          width={trayWidth + padding * 2}
-          height={trayHeight + padding * 2}
+          {...diceTrayHitRect()}
           rx={8}
           ry={8}
           fill="none"
@@ -151,22 +187,6 @@ export function DiceTray({
             tumbleKey={tumbleKey}
           />
         </g>
-      ) : null}
-      {/* Click hit-rect — last so it sits above the dice. Transparent
-          (no fill) but `pointerEvents` enables click capture. */}
-      {interactive ? (
-        <rect
-          data-testid="dice-end-turn-hit"
-          x={trayX - padding}
-          y={trayY - padding}
-          width={trayWidth + padding * 2}
-          height={trayHeight + padding * 2}
-          fill="transparent"
-          style={{ cursor: 'pointer' }}
-          onClick={onEndTurn}
-          aria-label="End turn"
-          role="button"
-        />
       ) : null}
     </g>
   );
