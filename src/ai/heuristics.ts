@@ -140,6 +140,62 @@ export function barPenalty(board: Board, side: Side): number {
 }
 
 // ============================================================
+// Key points
+// ============================================================
+
+/**
+ * Absolute point indices that are unusually valuable to own.
+ *
+ *   - White's 5-point (index 5)   — the most valuable offensive point.
+ *   - White's bar-point (index 7) — closes the 5/6/7 inner wall.
+ *   - White's 20-point (index 20) — the "golden anchor" deep in black's
+ *     outer board; both an escape staging area and a defensive anchor.
+ *   - Black mirrors: 20 (5-point), 18 (bar), 5 (20-point / golden anchor).
+ *
+ * Note that index 5 appears in both lists and index 20 appears in both
+ * lists — only one side can own a point at a time, so there is no
+ * double-counting in the differential.
+ */
+const KEY_POINTS_WHITE: ReadonlyArray<PointIndex> = [5, 7, 20];
+const KEY_POINTS_BLACK: ReadonlyArray<PointIndex> = [18, 20, 5];
+
+/**
+ * Count of key points (5-point, bar-point, 20-point) held by `side`.
+ *
+ * "Held" means ≥ 2 checkers of `side`. Range: 0..3.
+ */
+export function keyPoints(board: Board, side: Side): number {
+  const keys = side === 'white' ? KEY_POINTS_WHITE : KEY_POINTS_BLACK;
+  let n = 0;
+  for (const i of keys) {
+    const p = board.points[i];
+    if (p && p.side === side && p.count >= 2) n++;
+  }
+  return n;
+}
+
+// ============================================================
+// Back checkers
+// ============================================================
+
+/**
+ * Count of `side`'s checkers on the deepest back point — index 24 for
+ * white, index 1 for black. These are the starting back checkers that
+ * must traverse the entire board; the longer they linger the more
+ * vulnerable they become as the opponent's home board fills in.
+ *
+ * The 20-point anchor (white) / 5-point anchor (black) is rewarded
+ * separately via {@link keyPoints}, so this penalty does not discourage
+ * a healthy golden-anchor structure.
+ */
+export function backCheckers(board: Board, side: Side): number {
+  const back: PointIndex = side === 'white' ? 24 : 1;
+  const p = board.points[back];
+  if (!p || p.side !== side) return 0;
+  return p.count;
+}
+
+// ============================================================
 // Race detection
 // ============================================================
 
@@ -327,6 +383,10 @@ export interface EvaluationWeights {
   readonly primeLength: number;
   /** Penalty per bar checker (large — bar is very bad). */
   readonly barPenalty: number;
+  /** Reward per key point held (5-pt, bar-pt, 20-pt). 0 disables. */
+  readonly keyPoints: number;
+  /** Penalty per checker still on the deepest back point. 0 disables. */
+  readonly backCheckers: number;
 }
 
 /**
@@ -341,20 +401,25 @@ export const DEFAULT_WEIGHTS: EvaluationWeights = {
   homeBoardPoints: 6, // +6 per home-board point (extra weight)
   primeLength: 5, // +5 per consecutive made point
   barPenalty: -25, // a checker on the bar is worth ~25 pips
+  keyPoints: 2, // mild reward — intermediate notices but doesn't fight for them
+  backCheckers: 0, // intermediate ignores back-checker escape pressure
 };
 
 /**
- * Expert weights: tighter blot weighting, more home-board emphasis.
- * Difference from default is small but consistent.
+ * Expert weights: tighter blot weighting, more home-board emphasis,
+ * adds key-point bonuses and a back-checker escape penalty. Tuned by
+ * playtesting (see ADR-0019).
  */
 export const EXPERT_WEIGHTS: EvaluationWeights = {
   pip: -1,
   blot: -3,
-  blotExposure: -1.0, // expert respects blot exposure more
+  blotExposure: -1.5, // expert respects blot exposure more
   pointsHeld: 4,
   homeBoardPoints: 8, // expert prioritises home points more
   primeLength: 6,
   barPenalty: -25,
+  keyPoints: 5, // +5 per key point (5-pt, bar-pt, 20-pt) — fights for them
+  backCheckers: -1.5, // -1.5 per checker still on the deepest back point
 };
 
 /**
@@ -372,6 +437,8 @@ export const BEGINNER_WEIGHTS: EvaluationWeights = {
   homeBoardPoints: 2,
   primeLength: 1,
   barPenalty: -25,
+  keyPoints: 0,
+  backCheckers: 0,
 };
 
 /**
@@ -414,6 +481,10 @@ export function evaluatePosition(
   score += weights.primeLength * (primeLength(board, side) - primeLength(board, opp));
   // bar penalty differential
   score += weights.barPenalty * (barPenalty(board, side) - barPenalty(board, opp));
+  // key-point differential (positive — keyPoints weight is positive)
+  score += weights.keyPoints * (keyPoints(board, side) - keyPoints(board, opp));
+  // back-checker differential (backCheckers weight is negative)
+  score += weights.backCheckers * (backCheckers(board, side) - backCheckers(board, opp));
 
   return score;
 }

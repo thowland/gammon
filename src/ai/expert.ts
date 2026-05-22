@@ -1,28 +1,26 @@
 /**
  * Expert AI strategy.
  *
- * Per PRD §3.2:
- *   > Picks the best move ~95% of the time; small slip otherwise.
- *   > Full positional heuristic, careful blot-exposure weighting.
+ * Per ADR-0019 (tightens PRD §3.2):
+ *   > Always picks the best move under {@link EXPERT_WEIGHTS}. The
+ *   > original spec called for a 5% slip to the #2 play; playtesting
+ *   > showed Expert was too beatable, so the slip was removed and the
+ *   > positional weights were extended (see {@link EXPERT_WEIGHTS}).
  *
  * Implementation:
  *   1. Rank every legal turn-play with {@link evaluatePosition} using
- *      {@link EXPERT_WEIGHTS} (a tighter blot-exposure / home-board
- *      weighting than the default).
- *   2. With probability 0.95, pick the #1 play.
- *   3. With probability 0.05, "slip" to the #2 play (uniform between
- *      #1 and #2 — we just pick #2, falling back to #1 when only one
- *      play exists).
+ *      {@link EXPERT_WEIGHTS} (key-point bonus, back-checker penalty,
+ *      tighter blot weighting, stronger home-board emphasis).
+ *   2. Pick the top-ranked play. Ties are broken by the original index
+ *      so behaviour is deterministic given identical inputs.
  *
- * Determinism: all randomness comes from {@link AIStrategyContext.rng}.
+ * Determinism: no calls to {@link AIStrategyContext.rng}; the strategy
+ * is fully deterministic given `(legalPlays, board, side, dice)`.
  */
 
 import type { TurnPlay } from '../rules/turnPlay';
 import type { AIStrategy, AIStrategyContext } from './strategy';
 import { EXPERT_WEIGHTS, evaluatePosition } from './heuristics';
-
-/** Probability (in % out of 100) of picking #1. */
-const PICK_TOP_1_THRESHOLD = 95;
 
 class ExpertStrategy implements AIStrategy {
   readonly id = 'expert' as const;
@@ -35,16 +33,7 @@ class ExpertStrategy implements AIStrategy {
     if (legalPlays.length === 1) return legalPlays[0]!;
 
     const ranked = rankPlays(legalPlays, context);
-
-    const draw = context.rng.nextInt(100);
-    let idx: number;
-    if (draw < PICK_TOP_1_THRESHOLD) {
-      idx = 0;
-    } else {
-      idx = 1;
-    }
-    if (idx >= ranked.length) idx = ranked.length - 1;
-    return ranked[idx]!.play;
+    return ranked[0]!.play;
   }
 }
 

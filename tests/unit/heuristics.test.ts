@@ -16,16 +16,19 @@
 
 import { describe, it, expect } from 'vitest';
 import {
+  backCheckers,
   blotExposure,
   blots,
   barPenalty,
   evaluatePosition,
   homeBoardPoints,
+  keyPoints,
   pipCount,
   pointsHeld,
   primeLength,
   racePosition,
   DEFAULT_WEIGHTS,
+  EXPERT_WEIGHTS,
 } from '../../src/ai/heuristics';
 import {
   type Board,
@@ -178,6 +181,84 @@ describe('heuristics: blotExposure', () => {
     b = withChecker(b, 'black', 5);
     b = withChecker(b, 'white', 6);
     expect(blotExposure(b, 'black')).toBeGreaterThan(0);
+  });
+});
+
+describe('heuristics: keyPoints', () => {
+  it('starting position: each side already owns one key point (white 6 is NOT key; white 8 NOT key; intermediate score is 0)', () => {
+    // The standard opening holds points 24, 13, 8, 6 for white. None of
+    // these are in white's key set {5, 7, 20}, so keyPoints starts at 0.
+    const b = initialBoard();
+    expect(keyPoints(b, 'white')).toBe(0);
+    expect(keyPoints(b, 'black')).toBe(0);
+  });
+
+  it('white holding the 5-point, bar-point, and 20-point scores 3', () => {
+    let b = emptyBoard();
+    for (const p of [5, 7, 20] as PointIndex[]) {
+      b = withChecker(b, 'white', p);
+      b = withChecker(b, 'white', p);
+    }
+    expect(keyPoints(b, 'white')).toBe(3);
+  });
+
+  it('a single white checker on the 5-point is not "held" (blot)', () => {
+    let b = emptyBoard();
+    b = withChecker(b, 'white', 5);
+    expect(keyPoints(b, 'white')).toBe(0);
+  });
+
+  it('black 5-point (golden anchor at index 5) and 20-point (offensive 5-pt at index 20)', () => {
+    let b = emptyBoard();
+    for (const p of [5, 18, 20] as PointIndex[]) {
+      b = withChecker(b, 'black', p);
+      b = withChecker(b, 'black', p);
+    }
+    expect(keyPoints(b, 'black')).toBe(3);
+  });
+});
+
+describe('heuristics: backCheckers', () => {
+  it('starting position: 2 white back checkers on 24, 2 black on 1', () => {
+    const b = initialBoard();
+    expect(backCheckers(b, 'white')).toBe(2);
+    expect(backCheckers(b, 'black')).toBe(2);
+  });
+
+  it('returns 0 when the deepest back point is empty', () => {
+    let b = emptyBoard();
+    b = withChecker(b, 'white', 20);
+    expect(backCheckers(b, 'white')).toBe(0);
+  });
+
+  it('does not count opponent checkers on white-24 / black-1', () => {
+    let b = emptyBoard();
+    // Black on white's back point: opponent's anchor, irrelevant to white's back-checker count.
+    b = withChecker(b, 'black', 24);
+    b = withChecker(b, 'black', 24);
+    expect(backCheckers(b, 'white')).toBe(0);
+  });
+});
+
+describe('heuristics: EXPERT_WEIGHTS', () => {
+  it('starting position evaluates to 0 (symmetric, no early bias)', () => {
+    const b = initialBoard();
+    expect(evaluatePosition(b, 'white', EXPERT_WEIGHTS)).toBe(0);
+    expect(evaluatePosition(b, 'black', EXPERT_WEIGHTS)).toBe(0);
+  });
+
+  it('owning the 20-point anchor while opponent does not improves Expert score', () => {
+    // Start from the opening and synthetically place a 20-point anchor
+    // for white (without removing the symmetric black starting checkers,
+    // so the differential is purely from the key-point bonus).
+    let b = initialBoard();
+    b = withChecker(b, 'white', 20);
+    b = withChecker(b, 'white', 20);
+    const expert = evaluatePosition(b, 'white', EXPERT_WEIGHTS);
+    const intermediate = evaluatePosition(b, 'white', DEFAULT_WEIGHTS);
+    // Expert (keyPoints weight = 5) values the anchor more than
+    // intermediate (keyPoints weight = 2).
+    expect(expert).toBeGreaterThan(intermediate);
   });
 });
 

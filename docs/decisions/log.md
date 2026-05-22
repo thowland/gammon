@@ -4,6 +4,7 @@ Running index of architectural decisions. Newest entries at the top.
 
 | Date       | ID                                                                    | Title                                                                                            | Status   |
 | ---------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | -------- |
+| 2026-05-22 | [ADR-0019](./0019-expert-ai-tightening.md)                            | Expert AI tightening — slip removed, key-point + back-checker heuristics, blotExposure -1.5      | Accepted |
 | 2026-05-11 | [ADR-0018](./0018-iphone-landscape-compact-layout.md)                 | iPhone-landscape compact layout — height-based breakpoint, hamburger info group, rotate hint     | Accepted |
 | 2026-05-10 | [ADR-0017](./0017-pwa-and-aws-static-hosting.md)                      | PWA + AWS static hosting (S3 + CloudFront + ACM + Route53), `npm run deploy`                     | Accepted |
 | 2026-05-10 | [ADR-0016](./0016-full-width-board-and-header-status-strip.md)        | Full-width board, header status strip, modal move log                                            | Accepted |
