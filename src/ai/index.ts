@@ -12,7 +12,7 @@ import { beginnerStrategy } from './beginner';
 import { intermediateStrategy } from './intermediate';
 import { expertStrategy } from './expert';
 
-export type { AIStrategy, AIStrategyId, AIStrategyContext } from './strategy';
+export type { AICubeContext, AIStrategy, AIStrategyId, AIStrategyContext } from './strategy';
 export { deterministicShuffle } from './strategy';
 export {
   type EvaluationWeights,
@@ -28,6 +28,7 @@ export {
   barPenalty,
   racePosition,
   evaluatePosition,
+  cubeWinChance,
 } from './heuristics';
 export { beginnerStrategy } from './beginner';
 export { intermediateStrategy } from './intermediate';
