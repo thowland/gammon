@@ -139,50 +139,5 @@ describe('PrimaryActions: Done button', () => {
   });
 });
 
-describe('PrimaryActions: Double button (ADR-0020)', () => {
-  it('does not render when cube is disabled', () => {
-    render(
-      <GameProvider
-        rng={seededRng(1)}
-        storage={new MemoryStorage()}
-        initialState={initialGameState()}
-        aiMoveDelayMs={0}
-      >
-        <PrimaryActions />
-      </GameProvider>
-    );
-    expect(screen.queryByTestId('double-button')).toBeNull();
-  });
-
-  it('renders before the roll when cube is enabled', () => {
-    const s = initialGameState();
-    const withCube = { ...s, settings: { ...s.settings, cubeEnabled: true } };
-    render(
-      <GameProvider
-        rng={seededRng(1)}
-        storage={new MemoryStorage()}
-        initialState={withCube}
-        aiMoveDelayMs={0}
-      >
-        <PrimaryActions />
-      </GameProvider>
-    );
-    expect(screen.getByTestId('double-button')).toBeInTheDocument();
-  });
-
-  it('does not render after the dice are rolled', () => {
-    const s = withRolledDice(3, 5);
-    const withCube = { ...s, settings: { ...s.settings, cubeEnabled: true } };
-    render(
-      <GameProvider
-        rng={seededRng(1)}
-        storage={new MemoryStorage()}
-        initialState={withCube}
-        aiMoveDelayMs={0}
-      >
-        <PrimaryActions />
-      </GameProvider>
-    );
-    expect(screen.queryByTestId('double-button')).toBeNull();
-  });
-});
+// ADR-0020: there is no Double button. The doubling cube glyph on the
+// board is the affordance (see tests/component/Cube.test.tsx).

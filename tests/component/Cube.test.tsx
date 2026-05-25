@@ -1,12 +1,55 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { GameProvider } from '../../src/ui/GameProvider';
 import { Cube } from '../../src/ui/Cube';
+import { seededRng } from '../../src/dice/rng';
+import { initialGameState, type GameState } from '../../src/state/game';
+import type { CubeOwner, CubeValue } from '../../src/rules/match';
+import type { StorageLike } from '../../src/state/persistence';
 
-function renderCube(props: Parameters<typeof Cube>[0]) {
+class MemoryStorage implements StorageLike {
+  private map = new Map<string, string>();
+  getItem(k: string): string | null {
+    return this.map.has(k) ? this.map.get(k)! : null;
+  }
+  setItem(k: string, v: string): void {
+    this.map.set(k, v);
+  }
+  removeItem(k: string): void {
+    this.map.delete(k);
+  }
+}
+
+function renderCube(
+  cube: { value: CubeValue; owner: CubeOwner; pending: boolean },
+  stateOverrides: Partial<GameState> = {}
+) {
+  const base = initialGameState();
+  const initial: GameState = {
+    ...base,
+    ...stateOverrides,
+    settings: { ...base.settings, ...(stateOverrides.settings ?? {}) },
+    match: {
+      ...base.match,
+      cubeValue: cube.value,
+      cubeOwner: cube.owner,
+      pendingOffer: cube.pending
+        ? { offeredBy: 'white' as const, proposedValue: 2 as const }
+        : null,
+      ...(stateOverrides.match ?? {}),
+    },
+  };
   return render(
-    <svg>
-      <Cube {...props} />
-    </svg>
+    <GameProvider
+      rng={seededRng(0)}
+      storage={new MemoryStorage()}
+      initialState={initial}
+      aiMoveDelayMs={0}
+    >
+      <svg>
+        <Cube value={cube.value} owner={cube.owner} pending={cube.pending} />
+      </svg>
+    </GameProvider>
   );
 }
 
@@ -25,8 +68,27 @@ describe('Cube glyph (ADR-0020)', () => {
     expect(cube.getAttribute('data-cube-pending')).toBe('true');
   });
 
-  it('positions on the black side when owned by black', () => {
-    renderCube({ value: 8, owner: 'black', pending: false });
-    expect(screen.getByTestId('cube').getAttribute('data-cube-owner')).toBe('black');
+  it('is not offerable when the cube setting is off', () => {
+    renderCube({ value: 1, owner: 'center', pending: false });
+    expect(screen.getByTestId('cube').getAttribute('data-cube-offerable')).toBe('false');
+  });
+
+  it('is offerable on the human turn with cube enabled', () => {
+    renderCube(
+      { value: 1, owner: 'center', pending: false },
+      { settings: { ...initialGameState().settings, cubeEnabled: true } }
+    );
+    expect(screen.getByTestId('cube').getAttribute('data-cube-offerable')).toBe('true');
+  });
+
+  it('tapping an offerable cube dispatches OfferDouble (no longer offerable after)', () => {
+    renderCube(
+      { value: 1, owner: 'center', pending: false },
+      { settings: { ...initialGameState().settings, cubeEnabled: true } }
+    );
+    expect(screen.getByTestId('cube').getAttribute('data-cube-offerable')).toBe('true');
+    fireEvent.pointerDown(screen.getByTestId('cube'));
+    // Once an offer is pending, canOfferDouble is false → cube no longer offerable.
+    expect(screen.getByTestId('cube').getAttribute('data-cube-offerable')).toBe('false');
   });
 });

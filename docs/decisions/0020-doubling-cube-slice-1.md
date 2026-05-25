@@ -136,7 +136,7 @@ makes the cube easy to learn and stress-test. The downside is that a
 human who knows what they're doing will rack up doubles unrealistically
 fast against the slice-1 AI — slice 2 fixes this.
 
-### 6. Cube glyph is a pointer-events-none SVG group on the bar
+### 6. Cube glyph IS the Double affordance
 
 The cube renders as a single `<g>` inside the board SVG, painted
 after the bar but before the checker overlay (so a tall stack
@@ -146,12 +146,20 @@ doesn't occlude it). Position encodes ownership:
 - `'white'` → bottom of the bar (white's home side).
 - `'black'` → top of the bar.
 
-The glyph is read-only; doubling is initiated via the Double button
-in `PrimaryActions`, not by clicking the cube. This keeps the input
-pipeline (pointer events routed through the board for moves) free
-of cube-specific concerns, and means the cube can be rendered with
-`pointerEvents="none"` so it never absorbs a hit-test meant for the
-bar underneath.
+The cube is the click target for offering a double — tapping it
+dispatches `OfferDouble` when `canOfferDouble(state.match,
+humanSide)` is true. We initially shipped a separate "Double" button
+in `PrimaryActions`, but it stacked awkwardly on top of the Roll
+button in the header strip; folding the action into the cube glyph
+removes that layout problem and matches how physical backgammon
+sets work (you reach for the cube to offer).
+
+The cube reads game state from context to decide when it's
+offerable; when inert, it falls back to `cursor: default` and is
+removed from the tab order. Bar hit-testing still works because the
+cube only sits on a small portion of the bar's height, and only the
+`<rect>` glyph itself absorbs pointer events (the text inside is
+`pointerEvents="none"`).
 
 ### 7. Jacoby rule is deferred
 
