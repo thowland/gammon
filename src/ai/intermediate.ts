@@ -23,16 +23,45 @@
  */
 
 import type { TurnPlay } from '../rules/turnPlay';
-import type { AIStrategy, AIStrategyContext } from './strategy';
-import { DEFAULT_WEIGHTS, evaluatePosition } from './heuristics';
+import type { AICubeContext, AIStrategy, AIStrategyContext } from './strategy';
+import { canOfferDouble } from '../rules/match';
+import { DEFAULT_WEIGHTS, cubeWinChance, evaluatePosition } from './heuristics';
 
 /** Cumulative probabilities (in % out of 100) for choosing #1 / #2 / #3. */
 const PICK_TOP_1_THRESHOLD = 70; // 0..69
 const PICK_TOP_2_THRESHOLD = 90; // 70..89
 
+/** Doubling window for intermediate: offer between 60% and 75% win chance. */
+const INTERMEDIATE_OFFER_LOW = 0.6;
+const INTERMEDIATE_OFFER_HIGH = 0.75;
+/** Take-point: accept when chance >= 25% (correct in theory; slightly cautious). */
+const INTERMEDIATE_TAKE_POINT = 0.25;
+
 class IntermediateStrategy implements AIStrategy {
   readonly id = 'intermediate' as const;
   readonly displayName = 'Intermediate';
+
+  /**
+   * Cube decisions (ADR-0021).
+   *
+   * The intermediate uses a simple doubling window:
+   *   - Offer when win chance is comfortably ahead but not crushing
+   *     (60% ≤ p ≤ 75%). Below 60%: too risky. Above 75%: "too good
+   *     to double" — play on for the gammon.
+   *   - Take when p ≥ 25% (the textbook rule).
+   *
+   * Defers to {@link canOfferDouble} for the gating that lives in
+   * match state (Crawford, cube ownership, 64 cap, pending offer).
+   */
+  shouldOfferDouble(context: AICubeContext): boolean {
+    if (!canOfferDouble(context.match, context.side)) return false;
+    const p = cubeWinChance(context.board, context.side);
+    return p >= INTERMEDIATE_OFFER_LOW && p <= INTERMEDIATE_OFFER_HIGH;
+  }
+
+  shouldAcceptDouble(context: AICubeContext): boolean {
+    return cubeWinChance(context.board, context.side) >= INTERMEDIATE_TAKE_POINT;
+  }
 
   chooseTurnPlay(legalPlays: ReadonlyArray<TurnPlay>, context: AIStrategyContext): TurnPlay {
     if (legalPlays.length === 0) {

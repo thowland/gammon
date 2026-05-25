@@ -20,6 +20,7 @@ import {
   blotExposure,
   blots,
   barPenalty,
+  cubeWinChance,
   evaluatePosition,
   homeBoardPoints,
   keyPoints,
@@ -296,5 +297,70 @@ describe('heuristics: evaluatePosition', () => {
     b2 = placeChecker(b2, 'white', 'off');
     const after = evaluatePosition(b2, 'white', DEFAULT_WEIGHTS);
     expect(after).toBeGreaterThan(before);
+  });
+});
+
+describe('cubeWinChance (ADR-0021)', () => {
+  it('symmetric: starting position returns ~0.5 for both sides', () => {
+    const b = initialBoard();
+    expect(cubeWinChance(b, 'white')).toBeCloseTo(0.5, 5);
+    expect(cubeWinChance(b, 'black')).toBeCloseTo(0.5, 5);
+  });
+
+  it('clamped to [0.05, 0.95]', () => {
+    // Crushingly bad: every white checker on bar, every black on off.
+    let b = emptyBoard();
+    for (let i = 0; i < 15; i++) b = withChecker(b, 'white', 'bar');
+    for (let i = 0; i < 15; i++) b = placeChecker(b, 'black', 'off');
+    expect(cubeWinChance(b, 'white')).toBeGreaterThanOrEqual(0.05);
+    expect(cubeWinChance(b, 'white')).toBeLessThanOrEqual(0.95);
+    // And the inverse case.
+    expect(cubeWinChance(b, 'black')).toBeGreaterThanOrEqual(0.05);
+    expect(cubeWinChance(b, 'black')).toBeLessThanOrEqual(0.95);
+  });
+
+  it('a pip lead raises the win chance', () => {
+    // White all in home (10 on point 5 = 50 pips), black at start
+    // (167 pips). Clear white lead → chance > 0.5.
+    let b = emptyBoard();
+    for (let i = 0; i < 10; i++) b = withChecker(b, 'white', 5);
+    for (let i = 0; i < 5; i++) b = placeChecker(b, 'white', 'off');
+    // Reuse initial-position black checkers.
+    const init = initialBoard();
+    b = {
+      ...b,
+      points: b.points.map((p, i) => (init.points[i]?.side === 'black' ? init.points[i]! : p)),
+    };
+    expect(cubeWinChance(b, 'white')).toBeGreaterThan(0.5);
+    expect(cubeWinChance(b, 'black')).toBeLessThan(0.5);
+  });
+
+  it('a pip deficit lowers the win chance', () => {
+    // Mirror of the above: black has the lead.
+    let b = emptyBoard();
+    for (let i = 0; i < 10; i++) b = withChecker(b, 'black', 19);
+    for (let i = 0; i < 5; i++) b = placeChecker(b, 'black', 'off');
+    const init = initialBoard();
+    b = {
+      ...b,
+      points: b.points.map((p, i) => (init.points[i]?.side === 'white' ? init.points[i]! : p)),
+    };
+    expect(cubeWinChance(b, 'white')).toBeLessThan(0.5);
+    expect(cubeWinChance(b, 'black')).toBeGreaterThan(0.5);
+  });
+
+  it('white + black chances roughly sum to 1 in pure races', () => {
+    // After clearing the back checkers and contact, no exposure.
+    let b = emptyBoard();
+    for (let i = 0; i < 5; i++) b = withChecker(b, 'white', 6);
+    for (let i = 0; i < 5; i++) b = withChecker(b, 'white', 5);
+    for (let i = 0; i < 5; i++) b = withChecker(b, 'white', 4);
+    for (let i = 0; i < 5; i++) b = withChecker(b, 'black', 19);
+    for (let i = 0; i < 5; i++) b = withChecker(b, 'black', 20);
+    for (let i = 0; i < 5; i++) b = withChecker(b, 'black', 21);
+    expect(racePosition(b)).toBe(true);
+    const wp = cubeWinChance(b, 'white');
+    const bp = cubeWinChance(b, 'black');
+    expect(wp + bp).toBeCloseTo(1, 5);
   });
 });

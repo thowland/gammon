@@ -19,12 +19,40 @@
  */
 
 import type { TurnPlay } from '../rules/turnPlay';
-import type { AIStrategy, AIStrategyContext } from './strategy';
-import { EXPERT_WEIGHTS, evaluatePosition } from './heuristics';
+import type { AICubeContext, AIStrategy, AIStrategyContext } from './strategy';
+import { canOfferDouble } from '../rules/match';
+import { EXPERT_WEIGHTS, cubeWinChance, evaluatePosition } from './heuristics';
+
+/**
+ * Expert doubling window — tighter than intermediate. The expert offers
+ * earlier (lower threshold) because it's confident in its proxy, and
+ * recognises "too good to double" earlier (upper threshold).
+ *
+ * Take-point sits slightly under the textbook 25% to account for the
+ * value of holding the cube after taking (the re-double right that
+ * comes with cube ownership is worth ~3% in equity).
+ */
+const EXPERT_OFFER_LOW = 0.55;
+const EXPERT_OFFER_HIGH = 0.78;
+const EXPERT_TAKE_POINT = 0.22;
 
 class ExpertStrategy implements AIStrategy {
   readonly id = 'expert' as const;
   readonly displayName = 'Expert';
+
+  /**
+   * Cube decisions (ADR-0021). See module-level constants for the
+   * doubling window and take-point rationale.
+   */
+  shouldOfferDouble(context: AICubeContext): boolean {
+    if (!canOfferDouble(context.match, context.side)) return false;
+    const p = cubeWinChance(context.board, context.side);
+    return p >= EXPERT_OFFER_LOW && p <= EXPERT_OFFER_HIGH;
+  }
+
+  shouldAcceptDouble(context: AICubeContext): boolean {
+    return cubeWinChance(context.board, context.side) >= EXPERT_TAKE_POINT;
+  }
 
   chooseTurnPlay(legalPlays: ReadonlyArray<TurnPlay>, context: AIStrategyContext): TurnPlay {
     if (legalPlays.length === 0) {

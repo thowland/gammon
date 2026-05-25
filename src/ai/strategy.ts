@@ -38,6 +38,7 @@
 
 import type { Board, Side } from '../rules/board';
 import type { Dice } from '../dice/dice';
+import type { MatchState } from '../rules/match';
 import type { TurnPlay } from '../rules/turnPlay';
 import type { Rng } from '../dice/rng';
 
@@ -92,6 +93,47 @@ export interface AIStrategy {
    * required.
    */
   chooseTurnPlay(legalPlays: ReadonlyArray<TurnPlay>, context: AIStrategyContext): TurnPlay;
+
+  /**
+   * ADR-0021 cube competence.
+   *
+   * Should the AI offer a double right now? Called by the AI driver at
+   * the start of the AI's turn (dice not yet rolled, no pending offer,
+   * cube enabled). Implementations must NOT call the rules engine to
+   * peek at future rolls; they decide from the current board, cube
+   * state, and their `cubeWinChance` proxy alone.
+   *
+   * Returning `true` does NOT bypass legality — the reducer's
+   * `OfferDouble` action still goes through `canOfferDouble`, which
+   * rejects Crawford, pending-offer, cube-at-64, and ownership
+   * violations.
+   */
+  shouldOfferDouble(context: AICubeContext): boolean;
+
+  /**
+   * Should the AI take (accept) a double offered by the opponent?
+   * `true` → AcceptDouble; `false` → DropDouble. Caller guarantees
+   * `context.match.pendingOffer !== null` and that the offer is
+   * directed at `context.side`.
+   */
+  shouldAcceptDouble(context: AICubeContext): boolean;
+}
+
+/** Context passed to cube-decision methods on {@link AIStrategy}. */
+export interface AICubeContext {
+  /** Current board state. */
+  readonly board: Board;
+  /** Which side the AI is playing — the side making the decision. */
+  readonly side: Side;
+  /**
+   * Current match state, including cube value, owner, pending offer,
+   * Crawford flags, and running score. Cube decisions sometimes depend
+   * on match score (e.g. "too good to take" near match point) — the
+   * full state is exposed so future tuning can react.
+   */
+  readonly match: MatchState;
+  /** Injected randomness for any per-difficulty stochastic behaviour. */
+  readonly rng: Rng;
 }
 
 /**

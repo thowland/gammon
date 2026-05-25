@@ -13,6 +13,7 @@ import {
 import { type GameAction, type GameState, initialGameState, reduce } from '../state/game';
 import { cryptoRng, type Rng } from '../dice/rng';
 import { type StorageLike, loadGame, saveGame } from '../state/persistence';
+import { canOfferDouble } from '../rules/match';
 import { legalTurnPlays } from '../rules/turnPlay';
 import { strategyById } from '../ai';
 import { AIPreviewContext, type AIPreview } from './AIPreviewContext';
@@ -180,25 +181,35 @@ export function GameProvider({
   const aiInFlightRef = useRef<boolean>(false);
   const [aiPreview, setAIPreview] = useState<AIPreview | null>(null);
 
-  // ADR-0020 slice 1: when the human offers a double, the AI is the
-  // recipient. Slice 1 has the AI auto-accept every offer (slice 2
-  // adds real cube competence per difficulty). This effect runs
-  // regardless of whose turn it is — a pending offer is resolved
-  // before any roll.
+  // ADR-0021 cube slice 2: when there's a pending offer addressed to
+  // the AI, route the decision through the strategy. (When the AI
+  // offered the human, the human responds via the DoubleOfferDialog;
+  // this effect is a no-op in that direction.)
   useEffect(() => {
     const offer = state.match.pendingOffer;
     if (offer === null) return;
-    const aiSide = state.humanSide === 'white' ? 'black' : 'white';
-    if (offer.offeredBy !== state.humanSide) return; // AI offered → human responds via dialog
-    void aiSide;
-    dispatch({ type: 'AcceptDouble' });
-  }, [state.match.pendingOffer, state.humanSide]);
+    if (state.gameResult !== null) return;
+    // We only respond when the OFFERER is the human — i.e. the AI is
+    // the recipient. Otherwise the human dialog handles it.
+    if (offer.offeredBy !== state.humanSide) return;
+    const aiSide: 'white' | 'black' = state.humanSide === 'white' ? 'black' : 'white';
+    const strategy = strategyById(state.aiDifficulty);
+    const accept = strategy.shouldAcceptDouble({
+      board: state.board,
+      side: aiSide,
+      match: state.match,
+      rng: rngRef.current,
+    });
+    dispatch({ type: accept ? 'AcceptDouble' : 'DropDouble' });
+  }, [state.match, state.board, state.gameResult, state.humanSide, state.aiDifficulty]);
 
   useEffect(() => {
     if (aiInFlightRef.current) return;
     if (state.gameResult !== null) return;
     if (state.sideToMove === state.humanSide) return;
-    // A pending offer must be resolved before the AI's normal driver runs.
+    // A pending offer must be resolved before the AI's normal driver
+    // runs. The offer-response effect above handles AI-recipient
+    // offers; AI-offered offers wait for the human dialog.
     if (state.match.pendingOffer !== null) return;
     aiInFlightRef.current = true;
 
@@ -216,21 +227,45 @@ export function GameProvider({
       timers.push(t);
     };
 
-    // 1. Roll dice if not yet rolled. Yield to let the reducer apply
+    // 1. Cube decision (ADR-0021): before rolling, consider offering
+    //    a double. Only when the cube is enabled, the AI may legally
+    //    offer, and the strategy says yes. If we offer, return — the
+    //    reducer blocks RollDice while pendingOffer is set; the human
+    //    responds via DoubleOfferDialog, and on resolution this effect
+    //    re-fires and proceeds to roll.
+    if (
+      state.dice === null &&
+      state.settings.cubeEnabled &&
+      canOfferDouble(state.match, state.sideToMove)
+    ) {
+      const strategy = strategyById(state.aiDifficulty);
+      const offer = strategy.shouldOfferDouble({
+        board: state.board,
+        side: state.sideToMove,
+        match: state.match,
+        rng: rngRef.current,
+      });
+      if (offer) {
+        dispatch({ type: 'OfferDouble' });
+        aiInFlightRef.current = false;
+        return;
+      }
+    }
+    // 2. Roll dice if not yet rolled. Yield to let the reducer apply
     //    before we re-enter and read the new state.
     if (state.dice === null) {
       dispatch({ type: 'RollDice' });
       aiInFlightRef.current = false;
       return;
     }
-    // 2. If the AI has no legal play, just end the turn.
+    // 3. If the AI has no legal play, just end the turn.
     const plays = legalTurnPlays(state.board, state.sideToMove, state.dice);
     if (plays.length === 0) {
       dispatch({ type: 'EndTurn' });
       aiInFlightRef.current = false;
       return;
     }
-    // 3. Run the strategy.
+    // 4. Run the strategy.
     const strategy = strategyById(state.aiDifficulty);
     const chosen = strategy.chooseTurnPlay(plays, {
       board: state.board,
@@ -298,6 +333,11 @@ export function GameProvider({
     state.humanSide,
     state.gameResult,
     state.aiDifficulty,
+    // ADR-0021: the cube path needs to re-fire when a pending offer
+    // clears (human accepted / dropped the AI's double, or the AI
+    // resolved a human offer) so the AI proceeds to roll.
+    state.match.pendingOffer,
+    state.settings.cubeEnabled,
     aiMoveDelayMs,
     // state.board intentionally NOT in deps — it changes after every
     // dispatched move within the same effect run, which would queue

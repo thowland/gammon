@@ -488,3 +488,50 @@ export function evaluatePosition(
 
   return score;
 }
+
+// ============================================================
+// Cube decision heuristic (ADR-0021 — Phase 2 cube slice 2)
+// ============================================================
+
+/**
+ * Estimated probability that `side` wins the current game, in [0.05, 0.95].
+ *
+ * The signal is a logistic of the pip-count differential (pip_opp - pip_side)
+ * with small structural adjustments for blot exposure and bar checkers.
+ * It is **not** an equity calculator (we don't run any rollouts) — it's
+ * a fast positional proxy good enough to drive cube decisions at the
+ * three difficulty levels.
+ *
+ *   - Logistic scale `k = 15`: a +15 pip lead reads as ~73%, +30 as
+ *     ~88%, equal pips as 50%. This matches racing-position equity
+ *     reasonably well and degrades gracefully for contact positions.
+ *   - Blot exposure differential subtracted at 0.005 per 1/36 of hit
+ *     chance. With 30 36ths of differential exposure (a single very
+ *     exposed blot) the chance shifts by ~0.15.
+ *   - A bar checker for `side` subtracts another 0.05; for the opponent
+ *     adds 0.05. Symmetric.
+ *   - Always clamped to [0.05, 0.95] — even in lost positions there's
+ *     residual chance of dice rescuing you; even in won positions an
+ *     unlikely sequence of doubles can flip things.
+ *
+ * Pure proxy. Strategies turn it into cube decisions via per-difficulty
+ * thresholds (see `beginner.ts` / `intermediate.ts` / `expert.ts`).
+ */
+export function cubeWinChance(board: Board, side: Side): number {
+  const opp: Side = side === 'white' ? 'black' : 'white';
+  const myPip = pipCount(board, side);
+  const oppPip = pipCount(board, opp);
+  const pipDiff = oppPip - myPip; // positive = `side` is ahead
+
+  // Logistic: 1 / (1 + e^(-pipDiff / k)).
+  const k = 15;
+  const base = 1 / (1 + Math.exp(-pipDiff / k));
+
+  // Structural adjustments. We use the differential so bidirectional
+  // contact games (both sides exposed) wash out.
+  const blotExpDiff = blotExposure(board, side) - blotExposure(board, opp);
+  const barDiff = barPenalty(board, side) - barPenalty(board, opp);
+
+  const adjusted = base - 0.005 * blotExpDiff - 0.05 * barDiff;
+  return Math.max(0.05, Math.min(0.95, adjusted));
+}

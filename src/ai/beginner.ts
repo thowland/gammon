@@ -26,12 +26,31 @@
  */
 
 import type { TurnPlay } from '../rules/turnPlay';
-import type { AIStrategy, AIStrategyContext } from './strategy';
-import { BEGINNER_WEIGHTS, evaluatePosition } from './heuristics';
+import type { AICubeContext, AIStrategy, AIStrategyContext } from './strategy';
+import { BEGINNER_WEIGHTS, cubeWinChance, evaluatePosition } from './heuristics';
 
 class BeginnerStrategy implements AIStrategy {
   readonly id = 'beginner' as const;
   readonly displayName = 'Beginner';
+
+  /**
+   * Cube decisions (ADR-0021).
+   *
+   * Per PRD §3.10 the beginner "barely uses the cube." Concretely:
+   *   - {@link shouldOfferDouble} → never. The beginner ignores its
+   *     own cube ownership.
+   *   - {@link shouldAcceptDouble} → take when the position is at all
+   *     viable (`cubeWinChance >= 0.18`), otherwise drop. Slightly
+   *     more permissive than the correct ~25% threshold so the
+   *     beginner takes too liberally — a realistic mistake.
+   */
+  shouldOfferDouble(_context: AICubeContext): boolean {
+    return false;
+  }
+
+  shouldAcceptDouble(context: AICubeContext): boolean {
+    return cubeWinChance(context.board, context.side) >= 0.18;
+  }
 
   chooseTurnPlay(legalPlays: ReadonlyArray<TurnPlay>, context: AIStrategyContext): TurnPlay {
     if (legalPlays.length === 0) {
