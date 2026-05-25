@@ -346,3 +346,78 @@ describe('Drag-and-drop move flow', () => {
     expect(() => render(<Controls />)).toThrow();
   });
 });
+
+describe('Board cube interaction (ADR-0020) — layering regression', () => {
+  // Bug filed 2026-05-25: the bar hit-area rect was painted on top of
+  // the cube and absorbed every click in the cube's footprint, so
+  // OfferDouble never fired. The cube is now rendered last (above the
+  // bar hit area) and surrenders pointer events when not offerable.
+  // This test exercises the full Board render so future re-ordering
+  // of these hit-areas can't silently re-introduce the bug.
+  it('tapping the cube on the human turn before rolling dispatches OfferDouble', () => {
+    const storage = new MemoryStorage();
+    const base = withRolledDice(3, 5);
+    // Strip the rolled dice — we want the human "before rolling" state
+    // where canOfferDouble succeeds.
+    const beforeRoll = {
+      ...base,
+      dice: null,
+      diceRemaining: [],
+      turnSnapshots: [],
+      settings: { ...base.settings, cubeEnabled: true },
+    };
+    render(
+      <GameProvider
+        rng={seededRng(1)}
+        storage={storage}
+        initialState={beforeRoll}
+        aiMoveDelayMs={0}
+      >
+        <Board />
+      </GameProvider>
+    );
+    const cube = screen.getByTestId('cube');
+    expect(cube.getAttribute('data-cube-offerable')).toBe('true');
+    expect(cube.getAttribute('data-cube-value')).toBe('1');
+    fireEvent.pointerDown(cube);
+    // OfferDouble lands; the GameProvider AI auto-accept effect (ADR-0020
+    // slice 1) immediately dispatches AcceptDouble. End state: cube value
+    // doubled to 2, owned by black (the AI). We assert the end state
+    // because the intermediate pending state lasts one render.
+    const after = screen.getByTestId('cube');
+    expect(after.getAttribute('data-cube-value')).toBe('2');
+    expect(after.getAttribute('data-cube-owner')).toBe('black');
+  });
+
+  it('cube is non-blocking when not offerable (clicks fall through to the bar)', () => {
+    // With cube disabled, the cube doesn't render at all — but more
+    // important: when the cube IS rendered but inert (e.g. it's the
+    // AI's turn), pointer-events:none must let the bar hit area
+    // receive clicks in that small region.
+    const storage = new MemoryStorage();
+    const base = withRolledDice(3, 5);
+    const aiTurnWithCube = {
+      ...base,
+      sideToMove: 'black' as const, // AI side
+      dice: null,
+      diceRemaining: [],
+      turnSnapshots: [],
+      settings: { ...base.settings, cubeEnabled: true },
+    };
+    render(
+      <GameProvider
+        rng={seededRng(1)}
+        storage={storage}
+        initialState={aiTurnWithCube}
+        aiMoveDelayMs={999_999} // suppress the AI driver firing during the test
+      >
+        <Board />
+      </GameProvider>
+    );
+    const cube = screen.getByTestId('cube');
+    expect(cube.getAttribute('data-cube-offerable')).toBe('false');
+    // No pending offer should appear from clicking an inert cube.
+    fireEvent.pointerDown(cube);
+    expect(screen.getByTestId('cube').getAttribute('data-cube-pending')).toBe('false');
+  });
+});

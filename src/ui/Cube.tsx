@@ -82,6 +82,11 @@ export function Cube({ value, owner, pending }: CubeProps): ReactElement {
       data-cube-pending={pending ? 'true' : 'false'}
       data-cube-offerable={offerable ? 'true' : 'false'}
       style={{ cursor: offerable ? 'pointer' : 'default' }}
+      // When the cube isn't offerable, let pointer events fall through
+      // to the bar hit area underneath so clicks in the cube's small
+      // footprint still register as bar selection / drag-target. When
+      // it IS offerable, the cube captures the click and dispatches.
+      pointerEvents={offerable ? 'all' : 'none'}
       onPointerDown={offerable ? offer : undefined}
       onKeyDown={
         offerable

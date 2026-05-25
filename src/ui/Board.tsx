@@ -528,14 +528,6 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
 
       <Bar bar={state.board.bar} selected={state.selection === 'bar'} />
 
-      {state.settings.cubeEnabled ? (
-        <Cube
-          value={state.match.cubeValue}
-          owner={state.match.cubeOwner}
-          pending={state.match.pendingOffer !== null}
-        />
-      ) : null}
-
       {/*
         Flat checker overlay — ADR-0015. Every disc on the board lives
         here as a child of one stable group. Each disc's `<g>` carries
@@ -684,6 +676,19 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
         <DiceClickArea
           action={diceAction}
           onClick={() => dispatch({ type: diceAction === 'end-turn' ? 'EndTurn' : 'RollDice' })}
+        />
+      ) : null}
+
+      {/* Doubling cube — painted LAST so it sits above the bar hit
+          area (which would otherwise intercept clicks meant for the
+          cube). The Cube component disables its own pointer events
+          when not offerable, so the bar hit area still receives
+          clicks in the cube's small footprint at other times. */}
+      {state.settings.cubeEnabled ? (
+        <Cube
+          value={state.match.cubeValue}
+          owner={state.match.cubeOwner}
+          pending={state.match.pendingOffer !== null}
         />
       ) : null}
 

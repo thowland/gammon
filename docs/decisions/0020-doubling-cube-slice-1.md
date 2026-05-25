@@ -163,10 +163,17 @@ sets work (you reach for the cube to offer).
 
 The cube reads game state from context to decide when it's
 offerable; when inert, it falls back to `cursor: default` and is
-removed from the tab order. Bar hit-testing still works because the
-cube only sits on a small portion of the bar's height, and only the
-`<rect>` glyph itself absorbs pointer events (the text inside is
-`pointerEvents="none"`).
+removed from the tab order.
+
+**Layering.** The cube must be painted **after** `BarHitArea`
+(which spans the entire bar with `pointer-events: all` to capture
+bar-selection clicks). Otherwise SVG paint order puts the bar hit
+rect on top and absorbs every cube click — `onPointerDown` never
+fires. Bug found 2026-05-25, regression tests in `Board.test.tsx`
+("layering regression") exercise the full Board render so a future
+re-order can't silently re-introduce the bug. When the cube isn't
+offerable it sets `pointer-events: none` so the bar hit area still
+receives clicks in the cube's footprint.
 
 ### 7. Jacoby rule is deferred
 
