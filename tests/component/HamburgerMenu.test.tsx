@@ -187,7 +187,15 @@ describe('HamburgerMenu: New match item', () => {
   it('mid-match: shows confirm dialog before dispatching NewMatch', () => {
     const initial = {
       ...initialGameState(),
-      match: { target: 7, score: { white: 1, black: 0 }, cubeValue: 1 as const },
+      match: {
+        target: 7,
+        score: { white: 1, black: 0 },
+        cubeValue: 1 as const,
+        cubeOwner: 'center' as const,
+        pendingOffer: null,
+        isCrawfordGame: false,
+        postCrawford: false,
+      },
     };
     renderMenu({ initial });
     fireEvent.click(screen.getByTestId('hamburger-button'));
@@ -201,7 +209,15 @@ describe('HamburgerMenu: New match item', () => {
   it('match-over: dispatches NewGame directly with no confirm', () => {
     const initial = {
       ...initialGameState(),
-      match: { target: 7, score: { white: 7, black: 0 }, cubeValue: 1 as const },
+      match: {
+        target: 7,
+        score: { white: 7, black: 0 },
+        cubeValue: 1 as const,
+        cubeOwner: 'center' as const,
+        pendingOffer: null,
+        isCrawfordGame: false,
+        postCrawford: false,
+      },
       gameResult: {
         winner: 'white' as const,
         loser: 'black' as const,

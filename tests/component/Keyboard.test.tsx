@@ -23,7 +23,7 @@ import { checkersAt } from '../fixtures/checkers';
 
 function makeState(): GameState {
   return {
-    schemaVersion: 6,
+    schemaVersion: 7,
     board: initialBoard(),
     sideToMove: 'white',
     dice: { d1: 1, d2: 4 },
@@ -34,11 +34,20 @@ function makeState(): GameState {
     turnSnapshots: [{ board: initialBoard(), diceRemaining: [1, 4] }],
     humanSide: 'white',
     aiDifficulty: 'beginner',
-    match: { target: 7, score: { white: 0, black: 0 }, cubeValue: 1 },
+    match: {
+      target: 7,
+      score: { white: 0, black: 0 },
+      cubeValue: 1,
+      cubeOwner: 'center',
+      pendingOffer: null,
+      isCrawfordGame: false,
+      postCrawford: false,
+    },
     settings: {
       pipCountVisible: true,
       moveLogVisible: true,
       soundEnabled: false,
+      cubeEnabled: false,
       theme: 'traditional',
     },
     stats: {

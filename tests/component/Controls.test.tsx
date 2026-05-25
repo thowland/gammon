@@ -92,7 +92,15 @@ describe('Controls: Sprint 7 — match-length selector', () => {
   it('is disabled when the match score is non-zero', () => {
     const initial = {
       ...initialGameState(),
-      match: { target: 7, score: { white: 1, black: 0 }, cubeValue: 1 as const },
+      match: {
+        target: 7,
+        score: { white: 1, black: 0 },
+        cubeValue: 1 as const,
+        cubeOwner: 'center' as const,
+        pendingOffer: null,
+        isCrawfordGame: false,
+        postCrawford: false,
+      },
     };
     render(
       <GameProvider rng={seededRng(1)} storage={new MemoryStorage()} initialState={initial}>

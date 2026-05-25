@@ -19,6 +19,7 @@ import { Bar } from './Bar';
 import { BoardDefs } from './BoardDefs';
 import { Checker } from './Checker';
 import { CheckersLayer } from './CheckersLayer';
+import { Cube } from './Cube';
 import { type DiceAction, DiceClickArea, DiceTray } from './DiceTray';
 import { OffTray } from './OffTray';
 import { Point } from './Point';
@@ -526,6 +527,14 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
       })}
 
       <Bar bar={state.board.bar} selected={state.selection === 'bar'} />
+
+      {state.settings.cubeEnabled ? (
+        <Cube
+          value={state.match.cubeValue}
+          owner={state.match.cubeOwner}
+          pending={state.match.pendingOffer !== null}
+        />
+      ) : null}
 
       {/*
         Flat checker overlay — ADR-0015. Every disc on the board lives

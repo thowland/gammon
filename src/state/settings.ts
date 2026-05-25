@@ -29,6 +29,12 @@ export interface Settings {
   readonly moveLogVisible: boolean;
   /** True iff sound effects are enabled (Phase 2 will wire actual playback). */
   readonly soundEnabled: boolean;
+  /**
+   * True iff the doubling cube is in play. Off by default so novice
+   * players don't have to deal with cube decisions; toggle on in the
+   * settings panel. See ADR-0020.
+   */
+  readonly cubeEnabled: boolean;
   /** Theme — Phase 1 supports only 'traditional'. */
   readonly theme: Theme;
 }
@@ -39,6 +45,7 @@ export function defaultSettings(): Settings {
     pipCountVisible: true,
     moveLogVisible: true,
     soundEnabled: false,
+    cubeEnabled: false,
     theme: 'traditional',
   };
 }
@@ -53,6 +60,7 @@ export function isSettings(v: unknown): v is Settings {
   if (typeof o.pipCountVisible !== 'boolean') return false;
   if (typeof o.moveLogVisible !== 'boolean') return false;
   if (typeof o.soundEnabled !== 'boolean') return false;
+  if (typeof o.cubeEnabled !== 'boolean') return false;
   if (o.theme !== 'traditional') return false;
   return true;
 }

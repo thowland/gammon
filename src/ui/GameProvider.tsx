@@ -179,10 +179,27 @@ export function GameProvider({
   // ------------------------------------------------------------------
   const aiInFlightRef = useRef<boolean>(false);
   const [aiPreview, setAIPreview] = useState<AIPreview | null>(null);
+
+  // ADR-0020 slice 1: when the human offers a double, the AI is the
+  // recipient. Slice 1 has the AI auto-accept every offer (slice 2
+  // adds real cube competence per difficulty). This effect runs
+  // regardless of whose turn it is — a pending offer is resolved
+  // before any roll.
+  useEffect(() => {
+    const offer = state.match.pendingOffer;
+    if (offer === null) return;
+    const aiSide = state.humanSide === 'white' ? 'black' : 'white';
+    if (offer.offeredBy !== state.humanSide) return; // AI offered → human responds via dialog
+    void aiSide;
+    dispatch({ type: 'AcceptDouble' });
+  }, [state.match.pendingOffer, state.humanSide]);
+
   useEffect(() => {
     if (aiInFlightRef.current) return;
     if (state.gameResult !== null) return;
     if (state.sideToMove === state.humanSide) return;
+    // A pending offer must be resolved before the AI's normal driver runs.
+    if (state.match.pendingOffer !== null) return;
     aiInFlightRef.current = true;
 
     let cancelled = false;

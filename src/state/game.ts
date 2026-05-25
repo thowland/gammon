@@ -104,7 +104,17 @@ import { type SingleMove, isLegalMove, legalMoves } from '../rules/moves';
 import { applySingleMove, isDanced, legalTurnPlays } from '../rules/turnPlay';
 import { notateTurn } from '../rules/notation';
 import { type GameResult, checkGameOver } from '../rules/win';
-import { type MatchState, applyGameResult, isMatchOver, newMatch } from '../rules/match';
+import {
+  type MatchState,
+  acceptDouble as acceptCubeOffer,
+  applyGameResult,
+  canOfferDouble,
+  dropDouble as dropCubeOffer,
+  isMatchOver,
+  newMatch,
+  nextMatchForNewGame,
+  offerDouble as offerCubeDouble,
+} from '../rules/match';
 import { type Dice, type DieValue, rollDice } from '../dice/dice';
 import type { Rng } from '../dice/rng';
 import type { AIStrategyId } from '../ai/strategy';
@@ -127,8 +137,12 @@ import { type Stats, applyGameResultToStats, emptyStats } from './stats';
  *   - v5 (Sprint 7): adds `match: MatchState`. v4 saves are discarded.
  *   - v6 (Sprint 8): adds `settings`, `stats`, `moveLog`, `previousDice`,
  *     `turnMoves`, `turnHits`. v5 saves are discarded.
+ *   - v7 (Phase 2 — cube slice 1, ADR-0020): widens `MatchState.cubeValue`
+ *     to 1/2/4/.../64; adds `cubeOwner`, `pendingOffer`, `isCrawfordGame`,
+ *     `postCrawford` to `MatchState`. Adds `Settings.cubeEnabled`. v6
+ *     saves are discarded.
  */
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 /** Default match length (PRD §3.1: "first to 7" is the canonical value). */
 export const DEFAULT_MATCH_TARGET = 7;
@@ -255,7 +269,10 @@ export type GameAction =
   | { type: 'NewMatch' }
   | { type: 'SetSetting'; key: keyof Settings; value: Settings[keyof Settings] }
   | { type: 'ResetStats' }
-  | { type: 'Resign' };
+  | { type: 'Resign' }
+  | { type: 'OfferDouble' }
+  | { type: 'AcceptDouble' }
+  | { type: 'DropDouble' };
 
 /**
  * Reduce one action. Pure — the RNG is the only side-channel and is
@@ -267,6 +284,8 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
       if (state.gameResult !== null) return state;
       // No re-rolling mid-turn: if dice are already set, reject.
       if (state.dice !== null) return state;
+      // Cube slice 1: a pending double must be resolved before any roll.
+      if (state.match.pendingOffer !== null) return state;
       const dice = rollDice(rng);
       if (isDanced(state.board, state.sideToMove, dice)) {
         // A dance: log the rolled dice as the previous roll (so the
@@ -440,7 +459,7 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
       // Settings (humanSide, aiDifficulty), persistent settings, and
       // stats survive in both branches. The move log resets per game.
       const matchOver = isMatchOver(state.match);
-      const nextMatch = matchOver ? newMatch(state.match.target) : state.match;
+      const nextMatch = matchOver ? newMatch(state.match.target) : nextMatchForNewGame(state.match);
       return {
         ...initialGameState(),
         humanSide: state.humanSide,
@@ -525,6 +544,58 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
         match: nextMatch,
         stats: nextStats,
         moveLog: [...state.moveLog, '(resign)'],
+      };
+    }
+
+    case 'OfferDouble': {
+      // Offer a double on behalf of `sideToMove`. The Double action
+      // happens at the START of the side's turn, before rolling.
+      if (state.gameResult !== null) return state;
+      if (!state.settings.cubeEnabled) return state;
+      if (state.dice !== null) return state;
+      if (!canOfferDouble(state.match, state.sideToMove)) return state;
+      return {
+        ...state,
+        match: offerCubeDouble(state.match, state.sideToMove),
+      };
+    }
+
+    case 'AcceptDouble': {
+      // Recipient accepts. Cube doubles and transfers to recipient.
+      // The offerer (still `sideToMove`) gets to roll next.
+      if (state.gameResult !== null) return state;
+      if (state.match.pendingOffer === null) return state;
+      return {
+        ...state,
+        match: acceptCubeOffer(state.match),
+      };
+    }
+
+    case 'DropDouble': {
+      // Recipient drops. Offerer wins the current stake (1 point ×
+      // pre-offer cubeValue, applied via applyGameResult).
+      if (state.gameResult !== null) return state;
+      if (state.match.pendingOffer === null) return state;
+      const { match: clearedMatch, result } = dropCubeOffer(state.match);
+      const nextMatch = applyGameResult(clearedMatch, result);
+      const nextStats = applyGameResultToStats(
+        state.stats,
+        result,
+        state.humanSide,
+        state.aiDifficulty
+      );
+      return {
+        ...state,
+        gameResult: result,
+        dice: null,
+        diceRemaining: [],
+        selection: null,
+        turnSnapshots: [],
+        turnMoves: [],
+        turnHits: [],
+        match: nextMatch,
+        stats: nextStats,
+        moveLog: [...state.moveLog, '(drop)'],
       };
     }
   }

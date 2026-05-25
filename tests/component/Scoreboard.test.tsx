@@ -41,7 +41,15 @@ describe('Scoreboard', () => {
 
   it('reflects an updated match score', () => {
     renderWith({
-      match: { target: 7, score: { white: 3, black: 5 }, cubeValue: 1 },
+      match: {
+        target: 7,
+        score: { white: 3, black: 5 },
+        cubeValue: 1,
+        cubeOwner: 'center',
+        pendingOffer: null,
+        isCrawfordGame: false,
+        postCrawford: false,
+      },
     });
     expect(screen.getByTestId('scoreboard-white').getAttribute('data-score')).toBe('3');
     expect(screen.getByTestId('scoreboard-white').textContent).toMatch(/White: 3/);
@@ -51,7 +59,15 @@ describe('Scoreboard', () => {
 
   it('reflects a non-default match target', () => {
     renderWith({
-      match: { target: 11, score: { white: 0, black: 0 }, cubeValue: 1 },
+      match: {
+        target: 11,
+        score: { white: 0, black: 0 },
+        cubeValue: 1,
+        cubeOwner: 'center',
+        pendingOffer: null,
+        isCrawfordGame: false,
+        postCrawford: false,
+      },
     });
     expect(screen.getByTestId('scoreboard').getAttribute('data-target')).toBe('11');
     expect(screen.getByTestId('scoreboard-target').textContent).toMatch(/Match to 11/);

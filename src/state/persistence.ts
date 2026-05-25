@@ -110,7 +110,23 @@ function isPlainGameStateShape(v: unknown): v is GameState {
   if (typeof o.match !== 'object' || o.match === null) return false;
   const m = o.match as Record<string, unknown>;
   if (typeof m.target !== 'number' || !Number.isFinite(m.target) || m.target < 1) return false;
-  if (m.cubeValue !== 1) return false;
+  // Schema v7 (ADR-0020) widens cubeValue to 1/2/4/.../64.
+  if (
+    m.cubeValue !== 1 &&
+    m.cubeValue !== 2 &&
+    m.cubeValue !== 4 &&
+    m.cubeValue !== 8 &&
+    m.cubeValue !== 16 &&
+    m.cubeValue !== 32 &&
+    m.cubeValue !== 64
+  ) {
+    return false;
+  }
+  if (m.cubeOwner !== 'center' && m.cubeOwner !== 'white' && m.cubeOwner !== 'black') return false;
+  if (m.pendingOffer !== null && (typeof m.pendingOffer !== 'object' || m.pendingOffer === null))
+    return false;
+  if (typeof m.isCrawfordGame !== 'boolean') return false;
+  if (typeof m.postCrawford !== 'boolean') return false;
   if (typeof m.score !== 'object' || m.score === null) return false;
   const sc = m.score as Record<string, unknown>;
   if (typeof sc.white !== 'number' || typeof sc.black !== 'number') return false;

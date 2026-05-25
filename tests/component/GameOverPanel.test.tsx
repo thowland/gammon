@@ -31,7 +31,15 @@ function renderWith(gameResult: GameResult | null, overrides: Partial<GameState>
 }
 
 function match(target: number, white: number, black: number): MatchState {
-  return { target, score: { white, black }, cubeValue: 1 };
+  return {
+    target,
+    score: { white, black },
+    cubeValue: 1,
+    cubeOwner: 'center',
+    pendingOffer: null,
+    isCrawfordGame: false,
+    postCrawford: false,
+  };
 }
 
 describe('GameOverPanel: visibility', () => {

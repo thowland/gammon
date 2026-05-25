@@ -164,7 +164,7 @@ describe('Bar and OffTray render checkers when occupied', () => {
     // Build a state with bar/off populated, then render via initialState
     // override on the provider.
     const state = {
-      schemaVersion: 6 as const,
+      schemaVersion: 7 as const,
       board: {
         points: Array.from({ length: 25 }, () => ({ count: 0, side: null as null })),
         bar: { white: 1, black: 1 },
@@ -179,11 +179,20 @@ describe('Bar and OffTray render checkers when occupied', () => {
       turnSnapshots: [],
       humanSide: 'white' as const,
       aiDifficulty: 'intermediate' as const,
-      match: { target: 7, score: { white: 0, black: 0 }, cubeValue: 1 as const },
+      match: {
+        target: 7,
+        score: { white: 0, black: 0 },
+        cubeValue: 1 as const,
+        cubeOwner: 'center' as const,
+        pendingOffer: null,
+        isCrawfordGame: false,
+        postCrawford: false,
+      },
       settings: {
         pipCountVisible: true,
         moveLogVisible: true,
         soundEnabled: false,
+        cubeEnabled: false,
         theme: 'traditional' as const,
       },
       stats: {

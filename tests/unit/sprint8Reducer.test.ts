@@ -169,7 +169,15 @@ describe('Sprint 8 reducer: NewGame / NewMatch preserve settings & stats', () =>
         ...initialGameState().stats,
         intermediate: { gamesPlayed: 2, gamesWon: 1, pointsForHuman: 1, pointsForAI: 2 },
       },
-      match: { target: 7, score: { white: 3, black: 2 }, cubeValue: 1 as const },
+      match: {
+        target: 7,
+        score: { white: 3, black: 2 },
+        cubeValue: 1 as const,
+        cubeOwner: 'center' as const,
+        pendingOffer: null,
+        isCrawfordGame: false,
+        postCrawford: false,
+      },
     };
     const next = reduce(s, { type: 'NewMatch' }, seededRng(1));
     expect(next.settings.soundEnabled).toBe(true);
@@ -229,5 +237,72 @@ describe('Sprint 8 reducer: turnMoves / turnHits tracking', () => {
     s = reduce(s, { type: 'MoveChecker', from: 24, to: 23 }, seededRng(1));
     s = reduce(s, { type: 'ResetTurn' }, seededRng(1));
     expect(s.turnMoves.length).toBe(0);
+  });
+});
+
+describe('Cube reducer actions (ADR-0020)', () => {
+  function withCubeEnabled(s: ReturnType<typeof initialGameState>) {
+    return reduce(s, { type: 'SetSetting', key: 'cubeEnabled', value: true }, seededRng(0));
+  }
+
+  it('OfferDouble: rejected when cube is disabled', () => {
+    const s = initialGameState();
+    const next = reduce(s, { type: 'OfferDouble' }, seededRng(0));
+    expect(next).toBe(s);
+  });
+
+  it('OfferDouble: rejected after dice are rolled', () => {
+    const s = withCubeEnabled(initialGameState());
+    const rolled = reduce(s, { type: 'RollDice' }, seededRng(1));
+    const next = reduce(rolled, { type: 'OfferDouble' }, seededRng(0));
+    expect(next).toBe(rolled);
+  });
+
+  it('OfferDouble: sets a pending offer for the active side', () => {
+    const s = withCubeEnabled(initialGameState());
+    const next = reduce(s, { type: 'OfferDouble' }, seededRng(0));
+    expect(next.match.pendingOffer).toEqual({ offeredBy: 'white', proposedValue: 2 });
+  });
+
+  it('RollDice: rejected while a double is pending', () => {
+    const s = withCubeEnabled(initialGameState());
+    const offered = reduce(s, { type: 'OfferDouble' }, seededRng(0));
+    const next = reduce(offered, { type: 'RollDice' }, seededRng(1));
+    expect(next).toBe(offered);
+  });
+
+  it('AcceptDouble: doubles the cube and transfers ownership', () => {
+    const s = withCubeEnabled(initialGameState());
+    const offered = reduce(s, { type: 'OfferDouble' }, seededRng(0));
+    const accepted = reduce(offered, { type: 'AcceptDouble' }, seededRng(0));
+    expect(accepted.match.cubeValue).toBe(2);
+    expect(accepted.match.cubeOwner).toBe('black');
+    expect(accepted.match.pendingOffer).toBeNull();
+    // Still white's turn — they roll next.
+    expect(accepted.sideToMove).toBe('white');
+  });
+
+  it('DropDouble: ends the game; offerer wins 1 × pre-offer cubeValue', () => {
+    const s = withCubeEnabled(initialGameState());
+    const offered = reduce(s, { type: 'OfferDouble' }, seededRng(0));
+    const dropped = reduce(offered, { type: 'DropDouble' }, seededRng(0));
+    expect(dropped.gameResult?.winner).toBe('white');
+    expect(dropped.match.score.white).toBe(1);
+    expect(dropped.moveLog[dropped.moveLog.length - 1]).toBe('(drop)');
+  });
+
+  it('NewGame after a target-1 score triggers Crawford', () => {
+    let s = withCubeEnabled(initialGameState());
+    s = { ...s, match: { ...s.match, score: { white: 6, black: 0 } } };
+    const next = reduce(s, { type: 'NewGame' }, seededRng(0));
+    expect(next.match.isCrawfordGame).toBe(true);
+    expect(next.match.cubeValue).toBe(1);
+  });
+
+  it('OfferDouble: rejected during the Crawford game', () => {
+    let s = withCubeEnabled(initialGameState());
+    s = { ...s, match: { ...s.match, isCrawfordGame: true } };
+    const next = reduce(s, { type: 'OfferDouble' }, seededRng(0));
+    expect(next).toBe(s);
   });
 });

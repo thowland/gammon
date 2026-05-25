@@ -141,6 +141,21 @@ export function SettingsPanel({
             </select>
           </label>
           <label className="settings-row">
+            <span>Doubling cube</span>
+            <input
+              type="checkbox"
+              data-testid="settings-cube-enabled"
+              checked={state.settings.cubeEnabled}
+              onChange={(e) =>
+                dispatch({
+                  type: 'SetSetting',
+                  key: 'cubeEnabled',
+                  value: e.target.checked,
+                })
+              }
+            />
+          </label>
+          <label className="settings-row">
             <span>Match length</span>
             <select
               data-testid="settings-match-length"

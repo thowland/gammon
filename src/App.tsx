@@ -6,6 +6,7 @@ import { HamburgerMenu } from './ui/HamburgerMenu';
 import { MoveLogDialog } from './ui/MoveLogDialog';
 import { PipCount } from './ui/PipCount';
 import { PrimaryActions } from './ui/PrimaryActions';
+import { DoubleOfferDialog } from './ui/DoubleOfferDialog';
 import { ResignDialog } from './ui/ResignDialog';
 import { RotateHint } from './ui/RotateHint';
 import { RulesHelp } from './ui/RulesHelp';
@@ -235,6 +236,7 @@ function AppShell(): ReactElement {
         <RulesHelp open={helpOpen} onClose={closeHelp} />
         <MoveLogDialog open={moveLogOpen} onClose={closeMoveLog} />
         <ResignDialog open={resignOpen} onConfirm={confirmResign} onCancel={closeResign} />
+        <DoubleOfferDialog />
         <RotateHint />
       </main>
     </GameContext.Provider>

@@ -90,6 +90,14 @@ describe('SettingsPanel: toggles dispatch SetSetting', () => {
     expect((screen.getByTestId('settings-sound') as HTMLInputElement).checked).toBe(true);
   });
 
+  it('cube-enabled toggle defaults off and flips on (ADR-0020)', () => {
+    renderPanel(true, () => {});
+    const cb = screen.getByTestId('settings-cube-enabled') as HTMLInputElement;
+    expect(cb.checked).toBe(false);
+    fireEvent.click(cb);
+    expect((screen.getByTestId('settings-cube-enabled') as HTMLInputElement).checked).toBe(true);
+  });
+
   it("renders 'Traditional' as the read-only theme", () => {
     renderPanel(true, () => {});
     expect(screen.getByTestId('settings-theme').textContent).toContain('Traditional');

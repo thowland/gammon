@@ -44,7 +44,15 @@ describe('integration: Resign produces a normal-win for the opponent applied to 
   it('resigning bumps the AI side score by 1', () => {
     const s = {
       ...initialGameState(),
-      match: { target: 7, score: { white: 0, black: 0 }, cubeValue: 1 as const },
+      match: {
+        target: 7,
+        score: { white: 0, black: 0 },
+        cubeValue: 1 as const,
+        cubeOwner: 'center' as const,
+        pendingOffer: null,
+        isCrawfordGame: false,
+        postCrawford: false,
+      },
     };
     const next = reduce(s, { type: 'Resign' }, seededRng(1));
     expect(next.match.score).toEqual({ white: 0, black: 1 });

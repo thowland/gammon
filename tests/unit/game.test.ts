@@ -507,7 +507,15 @@ describe('state/game: Sprint 7 — NewMatch always resets', () => {
   it('resets match.score to 0-0 mid-match', () => {
     const s0 = {
       ...initialGameState(),
-      match: { target: 7, score: { white: 3, black: 5 }, cubeValue: 1 as const },
+      match: {
+        target: 7,
+        score: { white: 3, black: 5 },
+        cubeValue: 1 as const,
+        cubeOwner: 'center' as const,
+        pendingOffer: null,
+        isCrawfordGame: false,
+        postCrawford: false,
+      },
     };
     const rng = seededRng(0);
     const s1 = reduce(s0, { type: 'NewMatch' }, rng);
@@ -521,7 +529,15 @@ describe('state/game: Sprint 7 — NewMatch always resets', () => {
     const s0 = {
       ...initialGameState(),
       board,
-      match: { target: 7, score: { white: 3, black: 5 }, cubeValue: 1 as const },
+      match: {
+        target: 7,
+        score: { white: 3, black: 5 },
+        cubeValue: 1 as const,
+        cubeOwner: 'center' as const,
+        pendingOffer: null,
+        isCrawfordGame: false,
+        postCrawford: false,
+      },
     };
     const rng = seededRng(0);
     const s1 = reduce(s0, { type: 'NewMatch' }, rng);
@@ -542,7 +558,15 @@ describe('state/game: Sprint 7 — SetMatchTarget timing', () => {
   it('rejects a change once the match score is non-zero (white scored)', () => {
     const s0 = {
       ...initialGameState(),
-      match: { target: 7, score: { white: 1, black: 0 }, cubeValue: 1 as const },
+      match: {
+        target: 7,
+        score: { white: 1, black: 0 },
+        cubeValue: 1 as const,
+        cubeOwner: 'center' as const,
+        pendingOffer: null,
+        isCrawfordGame: false,
+        postCrawford: false,
+      },
     };
     const rng = seededRng(0);
     const s1 = reduce(s0, { type: 'SetMatchTarget', target: 11 }, rng);
@@ -553,7 +577,15 @@ describe('state/game: Sprint 7 — SetMatchTarget timing', () => {
   it('rejects a change once the match score is non-zero (black scored)', () => {
     const s0 = {
       ...initialGameState(),
-      match: { target: 7, score: { white: 0, black: 2 }, cubeValue: 1 as const },
+      match: {
+        target: 7,
+        score: { white: 0, black: 2 },
+        cubeValue: 1 as const,
+        cubeOwner: 'center' as const,
+        pendingOffer: null,
+        isCrawfordGame: false,
+        postCrawford: false,
+      },
     };
     const rng = seededRng(0);
     const s1 = reduce(s0, { type: 'SetMatchTarget', target: 11 }, rng);
@@ -588,6 +620,18 @@ function newMatchTarget(target: number): {
   target: number;
   score: { white: 0; black: 0 };
   cubeValue: 1;
+  cubeOwner: 'center';
+  pendingOffer: null;
+  isCrawfordGame: false;
+  postCrawford: false;
 } {
-  return { target, score: { white: 0, black: 0 }, cubeValue: 1 };
+  return {
+    target,
+    score: { white: 0, black: 0 },
+    cubeValue: 1,
+    cubeOwner: 'center',
+    pendingOffer: null,
+    isCrawfordGame: false,
+    postCrawford: false,
+  };
 }

@@ -2,7 +2,9 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-**Phase 1 status: complete.** All 11 sprints have shipped. The four-tier test suite, rules engine, AI strategies, traditional theme, persistence, and keyboard parity are in place. Phase 2 (doubling cube, sound effects, high-contrast theme) is the next milestone.
+**Phase 1 status: complete.** All 11 sprints have shipped. The four-tier test suite, rules engine, AI strategies, traditional theme, persistence, and keyboard parity are in place.
+
+**Phase 2 status: in progress.** Doubling cube slice 1 (mechanics, UI, Crawford handling — AI auto-accepts every offer and never initiates) shipped under ADR-0020 (schema bump v6 → v7). Slice 2 (AI cube competence per difficulty) is next, then sound effects and the high-contrast theme.
 
 ## What this project is
 
@@ -55,7 +57,7 @@ These are specified in the PRD/plan but worth surfacing because they're load-bea
 
 6. **Persistence is `localStorage`, schema-versioned.** Save after every committed turn. On load, mismatched schema → discard and start fresh. No backend, no accounts, no cross-device sync in Phase 1.
 
-7. **Phase 1 has no doubling cube.** The cube is Phase 2. Don't add cube logic to Phase 1 work even if it seems convenient — it complicates the rules engine and AI, and the plan defers it deliberately.
+7. **Doubling cube is opt-in (Phase 2, slice 1 shipped).** The cube is off by default via `Settings.cubeEnabled`. When off, the Double button, cube glyph, and offer/accept/drop dialogs are entirely hidden and the reducer rejects cube actions. AI cube competence is still a placeholder (auto-accepts every double); slice 2 will add real `chooseCubeAction` per strategy. See ADR-0020.
 
 ## Per-sprint Definition of Done
 

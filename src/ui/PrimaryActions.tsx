@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 import { canExtendTurn } from '../state/game';
+import { canOfferDouble } from '../rules/match';
 import { useGameDispatch, useGameState } from './GameProvider';
 
 /**
@@ -40,9 +41,29 @@ export function PrimaryActions(): ReactElement {
   const showRoll = !diceRolled && isHumanTurn && !gameOver;
   const showDone = diceRolled && isHumanTurn && !gameOver;
   const doneDisabled = canExtendTurn(state);
+  // ADR-0020: Double is offered at the start of the human's turn,
+  // before rolling, and only when the cube is enabled and the human
+  // owns (or shares) the cube.
+  const showDouble =
+    state.settings.cubeEnabled &&
+    !diceRolled &&
+    isHumanTurn &&
+    !gameOver &&
+    state.match.pendingOffer === null &&
+    canOfferDouble(state.match, state.humanSide);
 
   return (
     <div className="gammon-primary-actions-row" data-testid="primary-actions">
+      {showDouble ? (
+        <button
+          type="button"
+          className="gammon-primary-button"
+          onClick={() => dispatch({ type: 'OfferDouble' })}
+          data-testid="double-button"
+        >
+          Double
+        </button>
+      ) : null}
       {showRoll ? (
         <button
           type="button"
