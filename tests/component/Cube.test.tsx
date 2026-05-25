@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { GameProvider } from '../../src/ui/GameProvider';
-import { Cube } from '../../src/ui/Cube';
+import { Cube, cubeYForOwner } from '../../src/ui/Cube';
+import { diceTrayHitRect } from '../../src/ui/DiceTray';
 import { seededRng } from '../../src/dice/rng';
 import { initialGameState, type GameState } from '../../src/state/game';
 import type { CubeOwner, CubeValue } from '../../src/rules/match';
@@ -91,4 +92,25 @@ describe('Cube glyph (ADR-0020)', () => {
     // Once an offer is pending, canOfferDouble is false → cube no longer offerable.
     expect(screen.getByTestId('cube').getAttribute('data-cube-offerable')).toBe('false');
   });
+});
+
+describe('Cube layout regression: never overlaps the dice tray', () => {
+  // Bug filed 2026-05-25: the centered cube and the dice tray were
+  // both pinned to the bar's vertical centre, so they painted on top
+  // of each other on every fresh game (cube at value 1, dice newly
+  // rolled). The cube now places itself relative to `diceTrayHitRect`
+  // so the constraint is enforced in code; this test pins it.
+  const CUBE_SIZE = 44;
+  const owners: ReadonlyArray<CubeOwner> = ['center', 'white', 'black'];
+
+  for (const owner of owners) {
+    it(`owner=${owner} — cube rect does not intersect the dice tray rect`, () => {
+      const y = cubeYForOwner(owner);
+      const dice = diceTrayHitRect();
+      const cubeBottom = y + CUBE_SIZE;
+      const cubeTop = y;
+      const overlaps = cubeBottom > dice.y && cubeTop < dice.y + dice.height;
+      expect(overlaps).toBe(false);
+    });
+  }
 });

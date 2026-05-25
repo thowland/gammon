@@ -142,9 +142,16 @@ The cube renders as a single `<g>` inside the board SVG, painted
 after the bar but before the checker overlay (so a tall stack
 doesn't occlude it). Position encodes ownership:
 
-- `'center'` → middle of the bar.
 - `'white'` → bottom of the bar (white's home side).
 - `'black'` → top of the bar.
+- `'center'` → **upper-mid bar, above the dice tray**. The bar's
+  true vertical centre is occupied by the dice region — both used
+  to be pinned to `BOARD_HEIGHT / 2`, which made the centered cube
+  paint directly on top of the dice (bug filed 2026-05-25). The
+  cube now computes its y relative to `diceTrayHitRect()` with a
+  10 px gap, so the constraint is enforced in code and a
+  regression test (`Cube.test.tsx` "never overlaps the dice tray")
+  pins it for every owner.
 
 The cube is the click target for offering a double — tapping it
 dispatches `OfferDouble` when `canOfferDouble(state.match,

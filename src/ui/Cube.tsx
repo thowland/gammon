@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import { canOfferDouble, type CubeOwner, type CubeValue } from '../rules/match';
 import { traditionalColors as colors } from '../themes/traditional';
+import { diceTrayHitRect } from './DiceTray';
 import { useGameDispatch, useGameState } from './GameProvider';
 import { BAR_WIDTH, BOARD_HEIGHT, OFF_TRAY_WIDTH, POINT_WIDTH, TOP_MARGIN } from './layout';
 
@@ -12,14 +13,40 @@ export interface CubeProps {
 }
 
 const CUBE_SIZE = 44;
+/**
+ * Vertical gap between the centered cube and the dice tray. Both share
+ * the bar's vertical centerline, so the centered cube would otherwise
+ * paint directly on top of the dice (regression noted 2026-05-25).
+ */
+const CUBE_DICE_GAP = 10;
+/** Distance from the top/bottom of the bar to an owned cube. */
+const CUBE_EDGE_OFFSET = 12;
+
+/**
+ * Compute the cube's y-coordinate. Owner encodes vertical placement:
+ *
+ *   - `'black'` → near the top of the bar (small offset from frame).
+ *   - `'white'` → near the bottom of the bar (white's home side).
+ *   - `'center'` → above the dice tray on the bar. The bar's true
+ *     center is occupied by the dice region, so we cannot also paint
+ *     the cube there. "Center" is therefore visually upper-mid on the
+ *     bar — distinct from both owned positions and clear of the dice.
+ *
+ * Exported for the regression test that asserts the cube and dice
+ * tray rects never intersect.
+ */
+export function cubeYForOwner(owner: CubeOwner): number {
+  if (owner === 'black') return TOP_MARGIN + CUBE_EDGE_OFFSET;
+  if (owner === 'white') return BOARD_HEIGHT - TOP_MARGIN - CUBE_SIZE - CUBE_EDGE_OFFSET;
+  const dice = diceTrayHitRect();
+  return dice.y - CUBE_DICE_GAP - CUBE_SIZE;
+}
 
 /**
  * Doubling cube glyph — ADR-0020.
  *
- * Painted on the central bar. Position encodes ownership:
- *   - `'center'` → middle of the bar (between the two halves).
- *   - `'white'` → bottom of the bar (white's home side).
- *   - `'black'` → top of the bar.
+ * Painted on the central bar. Position encodes ownership; see
+ * {@link cubeYForOwner}.
  *
  * Clickable when the human may offer a double (cube enabled, human's
  * turn before rolling, no offer pending, human owns or shares the
@@ -40,15 +67,7 @@ export function Cube({ value, owner, pending }: CubeProps): ReactElement {
     canOfferDouble(state.match, state.humanSide);
 
   const x = OFF_TRAY_WIDTH + 6 * POINT_WIDTH + (BAR_WIDTH - CUBE_SIZE) / 2;
-  const playableHeight = BOARD_HEIGHT - TOP_MARGIN * 2;
-  let y: number;
-  if (owner === 'center') {
-    y = TOP_MARGIN + (playableHeight - CUBE_SIZE) / 2;
-  } else if (owner === 'black') {
-    y = TOP_MARGIN + 12;
-  } else {
-    y = BOARD_HEIGHT - TOP_MARGIN - CUBE_SIZE - 12;
-  }
+  const y = cubeYForOwner(owner);
   // Cube displays the value-to-play. The center-1 cube is conventionally
   // unmarked; we still show "1" so the cube is identifiable to new players.
   const label = String(value);
