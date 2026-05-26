@@ -131,8 +131,8 @@ export function Point({ index, state, selected, legalTarget = false }: PointProp
         y={geom.pointsDown ? geom.baseY - 4 : geom.baseY + 14}
         textAnchor="middle"
         fontSize={11}
-        fill={colors.point.numberLabel}
-        opacity={0.7}
+        className="gammon-point-label"
+        opacity={0.85}
         pointerEvents="none"
       >
         {index}

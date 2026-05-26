@@ -166,7 +166,13 @@ export const traditionalColors: ThemeColors = {
     // Dark triangles — walnut inlay.
     darkTop: '#7a4a23',
     darkBottom: '#4a2a10',
-    numberLabel: '#3a2a18',
+    // Cream against the dark walnut frame — `#3a2a18` (the previous
+    // value) was visually identical to the frame, making the labels
+    // invisible (bug 2026-05-26). The CSS class `.gammon-point-label`
+    // in styles.css is the canonical source for the SVG `<text>` fill;
+    // this constant exists for any code path that wants the colour
+    // value directly (none currently).
+    numberLabel: '#e8dcb8',
   },
   bar: {
     start: '#6a3d1a',

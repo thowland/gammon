@@ -31,6 +31,14 @@
      and the sage-green legal-target ring. ADR-0013. */
   --gammon-ai-preview-color: #4cc4ff;
 
+  /* Numeric point labels (1-24) painted on the board frame above and
+     below the triangles. Cream against the dark walnut frame so the
+     labels read at a glance. Mirrors `themes/traditional.ts` point
+     numberLabel — keep them in sync. Bug 2026-05-26: the value was
+     `#3a2a18` (dark brown) and visually matched the frame, making
+     the labels invisible. */
+  --gammon-point-label-color: #e8dcb8;
+
   /* Page background gradient. */
   --gammon-page-bg-start: #1f2c20;
   --gammon-page-bg-end: #0d1410;
@@ -1112,6 +1120,13 @@ svg .gammon-point-hit:focus-visible {
   stroke: #f4d35e;
   stroke-width: 3;
   stroke-dasharray: 4 4;
+}
+
+/* Numeric point labels (1-24) painted above and below the triangles.
+   Cream against the dark walnut frame — see `--gammon-point-label-color`
+   in :root. Class lives on the SVG `<text>` element in Point.tsx. */
+.gammon-point-label {
+  fill: var(--gammon-point-label-color);
 }
 
 /* ---------- Reduced motion ---------------------------------------- */

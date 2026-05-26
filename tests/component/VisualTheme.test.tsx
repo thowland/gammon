@@ -117,3 +117,43 @@ describe('Sprint 9 — dice tumble', () => {
     expect(dies[0]!.getAttribute('data-die-value')).toBe('3');
   });
 });
+
+describe('Point number labels — legibility (bug 2026-05-26)', () => {
+  // The point labels at the top (13-24) and bottom (1-12) of the
+  // board sit on the dark walnut frame. They were originally given
+  // an inline `fill="#3a2a18"` that nearly matched the frame and
+  // were invisible. Fix: an SVG class `.gammon-point-label` driven
+  // by a `--gammon-point-label-color` CSS variable.
+  function renderJustBoard(): void {
+    const storage = new MemoryStorage();
+    render(
+      <GameProvider rng={seededRng(1)} storage={storage} aiMoveDelayMs={0}>
+        <Board />
+      </GameProvider>
+    );
+  }
+
+  it('every numbered point label carries the gammon-point-label class', () => {
+    renderJustBoard();
+    // Each Point's <g data-testid="position-N"> contains a <text>
+    // showing the index. Confirm the className is set so the CSS
+    // variable applies.
+    for (let i = 1; i <= 24; i++) {
+      const group = screen.getByTestId(`position-${i}`);
+      const text = group.querySelector('text');
+      expect(text, `position-${i} should have a label text`).toBeTruthy();
+      expect(text?.getAttribute('class')).toBe('gammon-point-label');
+    }
+  });
+
+  it('no point label carries the bug-era inline fill', () => {
+    renderJustBoard();
+    for (let i = 1; i <= 24; i++) {
+      const group = screen.getByTestId(`position-${i}`);
+      const text = group.querySelector('text');
+      // Inline `fill` attribute must not be the dark walnut value
+      // that was invisible against the frame.
+      expect(text?.getAttribute('fill')).not.toBe('#3a2a18');
+    }
+  });
+});
