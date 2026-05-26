@@ -2,39 +2,34 @@
  * AudioEngine — Web Audio API wrapper.
  *
  * Responsibilities:
- *   - Lazily create a single `AudioContext` (browser autoplay policy
- *     requires a user gesture before the context is unlocked; we
- *     create it the first time `play()` runs).
+ *   - Create a single `AudioContext` lazily (the first user gesture
+ *     plus the first preload, whichever comes first). The context can
+ *     legally be created while still in `suspended` state — we just
+ *     can't *play* through it until the browser's autoplay policy is
+ *     satisfied by a user gesture.
  *   - Fetch + decode every clip in {@link ALL_SOUND_IDS} once via
  *     {@link preload}; cache the resulting `AudioBuffer`s.
- *   - Provide a tiny {@link play} API that takes a `SoundId` and
- *     respects per-sound volume from the catalogue.
+ *   - Listen for the first user gesture (pointerdown / keydown /
+ *     touchstart) and call `context.resume()` from that handler — the
+ *     only place the resume call is guaranteed to count as a "user
+ *     activation" across all browsers.
+ *   - Log warnings on fetch/decode failures so missing or
+ *     undecodable assets show up in the dev console.
  *   - Provide a no-op default so the React tree can render without
  *     audio (jsdom tests; environments without `AudioContext`).
  *
- * Architectural notes:
- *   - This module DOES touch `window` / `globalThis` (Web Audio is a
- *     browser API), so it sits outside the pure layers and is only
- *     imported by the UI layer.
- *   - The {@link AudioEngine} interface is the seam for tests: a fake
- *     can record `play()` calls without touching the real audio
- *     pipeline. See `src/audio/MockAudioEngine.ts`.
- *
  * ADR-0022 documents the design decisions (why Web Audio over
- * `<audio>`, why WAV, why preload everything upfront, etc).
+ * `<audio>`, why WAV, why preload everything upfront).
  */
 
 import { type SoundId, ALL_SOUND_IDS, SOUNDS, soundUrl } from './sounds';
 
-/**
- * Minimal AudioEngine surface used by the React layer. Mock-friendly:
- * tests pass a class that records calls without actually playing.
- */
+/** Minimal AudioEngine surface used by the React layer. Mock-friendly. */
 export interface AudioEngine {
   /**
    * Fetch + decode every catalogued sound. Idempotent — subsequent
-   * calls are no-ops. Safe to call before any user gesture; only
-   * `play()` needs an unlocked context.
+   * calls return the same in-flight promise. Safe to call before any
+   * user gesture; only `play()` needs an unlocked context.
    */
   preload(): Promise<void>;
 
@@ -45,6 +40,9 @@ export interface AudioEngine {
   setMuted(muted: boolean): void;
 }
 
+const isBrowserLike = (): boolean =>
+  typeof window !== 'undefined' && typeof document !== 'undefined';
+
 /**
  * Web Audio implementation. Production engine.
  */
@@ -53,56 +51,71 @@ export class WebAudioEngine implements AudioEngine {
   private buffers = new Map<SoundId, AudioBuffer>();
   private loadPromise: Promise<void> | null = null;
   private muted = false;
+  private unlockBound = false;
 
-  /**
-   * Get-or-create the AudioContext. We defer creation so the first
-   * call happens during a user gesture (Roll click, etc.) on browsers
-   * that require it. If `AudioContext` is missing (jsdom), returns
-   * null and the engine becomes a no-op.
-   */
-  private ensureContext(): AudioContext | null {
-    if (this.context !== null) {
-      // Resume if a previous user gesture suspended it (some browsers).
-      if (this.context.state === 'suspended') {
-        void this.context.resume();
-      }
-      return this.context;
-    }
+  private createContext(): AudioContext | null {
+    if (this.context !== null) return this.context;
     const Ctor =
       (globalThis as { AudioContext?: typeof AudioContext }).AudioContext ??
       (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return null;
     try {
       this.context = new Ctor();
-      return this.context;
-    } catch {
+    } catch (e) {
+      console.warn('[audio] AudioContext creation failed:', e);
       return null;
     }
+    this.bindUnlockListeners();
+    return this.context;
+  }
+
+  /**
+   * Register one-shot user-gesture listeners that resume the context.
+   * Browsers (especially iOS Safari) only allow `resume()` to actually
+   * unlock playback when called from within a user-gesture handler.
+   * The listeners are passive and remove themselves after running.
+   */
+  private bindUnlockListeners(): void {
+    if (this.unlockBound) return;
+    if (!isBrowserLike()) return;
+    this.unlockBound = true;
+    const unlock = (): void => {
+      const ctx = this.context;
+      if (ctx && ctx.state === 'suspended') {
+        ctx.resume().catch((e) => {
+          console.warn('[audio] AudioContext.resume() rejected:', e);
+        });
+      }
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+      window.removeEventListener('touchstart', unlock);
+    };
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock);
+    window.addEventListener('touchstart', unlock, { passive: true });
   }
 
   preload(): Promise<void> {
     if (this.loadPromise) return this.loadPromise;
+    const ctx = this.createContext();
+    if (!ctx) return Promise.resolve();
     this.loadPromise = (async () => {
-      // Use a temporary OfflineAudioContext for decoding so we don't
-      // need a user gesture to fetch + decode. The decoded buffer is
-      // portable across contexts (it's plain PCM).
-      const OAC =
-        (globalThis as { OfflineAudioContext?: typeof OfflineAudioContext }).OfflineAudioContext ??
-        (globalThis as { webkitOfflineAudioContext?: typeof OfflineAudioContext })
-          .webkitOfflineAudioContext;
-      if (!OAC) return;
-      const decoder = new OAC(1, 1, 44100);
       await Promise.all(
         ALL_SOUND_IDS.map(async (id) => {
+          const url = soundUrl(id);
           try {
-            const res = await fetch(soundUrl(id));
-            if (!res.ok) return;
+            const res = await fetch(url);
+            if (!res.ok) {
+              console.warn(`[audio] ${id}: fetch ${url} → ${res.status}`);
+              return;
+            }
             const arr = await res.arrayBuffer();
-            const buf = await decoder.decodeAudioData(arr);
+            // Decode using the live AudioContext (not an offline one) —
+            // most compatible across browsers, especially Safari.
+            const buf = await ctx.decodeAudioData(arr);
             this.buffers.set(id, buf);
-          } catch {
-            // Asset missing or undecodable — silently skip; play() of
-            // this id becomes a no-op.
+          } catch (e) {
+            console.warn(`[audio] ${id}: load/decode failed for ${url}`, e);
           }
         })
       );
@@ -113,9 +126,25 @@ export class WebAudioEngine implements AudioEngine {
   play(id: SoundId): void {
     if (this.muted) return;
     const buf = this.buffers.get(id);
-    if (!buf) return;
-    const ctx = this.ensureContext();
+    if (!buf) {
+      // Either preload hasn't completed yet, or this clip failed to
+      // load. Log once per missing id so dev can spot it; subsequent
+      // misses on the same id stay quiet.
+      if (!this.warnedMissing.has(id)) {
+        this.warnedMissing.add(id);
+        console.warn(`[audio] no buffer for "${id}" — preload incomplete or asset missing`);
+      }
+      return;
+    }
+    const ctx = this.context;
     if (!ctx) return;
+    // Best-effort resume in case the unlock listeners haven't fired
+    // yet. resume() is async; we don't await it. The first sound after
+    // a fresh page load may not play if the context is still suspended,
+    // but every subsequent sound will.
+    if (ctx.state === 'suspended') {
+      void ctx.resume();
+    }
     const src = ctx.createBufferSource();
     src.buffer = buf;
     const gain = ctx.createGain();
@@ -123,16 +152,17 @@ export class WebAudioEngine implements AudioEngine {
     src.connect(gain).connect(ctx.destination);
     try {
       src.start();
-    } catch {
-      // start() throws if the source is already started/stopped — only
-      // happens on programming errors here, but guard so an audio bug
-      // can't crash the game.
+    } catch (e) {
+      console.warn(`[audio] start() failed for ${id}:`, e);
     }
   }
 
   setMuted(muted: boolean): void {
     this.muted = muted;
   }
+
+  /** Track "missing buffer" warnings so we log each id at most once. */
+  private warnedMissing = new Set<SoundId>();
 }
 
 /** No-op engine for tests / SSR / environments without Web Audio. */
