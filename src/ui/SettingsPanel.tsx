@@ -220,7 +220,8 @@ export function SettingsPanel({
             />
           </label>
           <p className="settings-note" data-testid="settings-sound-note">
-            (Sound effects arrive in Phase 2.)
+            Placeholder synthesised clips; replace files in `public/sounds/` to customise. See
+            ADR-0022.
           </p>
           <div className="settings-row">
             <span>Theme</span>

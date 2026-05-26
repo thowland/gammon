@@ -4,6 +4,7 @@ Running index of architectural decisions. Newest entries at the top.
 
 | Date       | ID                                                                    | Title                                                                                            | Status   |
 | ---------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | -------- |
+| 2026-05-26 | [ADR-0022](./0022-sound-effects.md)                                   | Sound effects — Web Audio engine, synthesised placeholder WAV clips, pure trigger logic          | Accepted |
 | 2026-05-25 | [ADR-0021](./0021-cube-ai-competence.md)                              | Doubling cube — slice 2: AI cube competence per difficulty (cubeWinChance + thresholds)          | Accepted |
 | 2026-05-25 | [ADR-0020](./0020-doubling-cube-slice-1.md)                           | Doubling cube — slice 1: mechanics, UI, Crawford; schema v6→v7; AI auto-accepts                  | Accepted |
 | 2026-05-22 | [ADR-0019](./0019-expert-ai-tightening.md)                            | Expert AI tightening — slip removed, key-point + back-checker heuristics, blotExposure -1.5      | Accepted |

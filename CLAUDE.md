@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Phase 1 status: complete.** All 11 sprints have shipped. The four-tier test suite, rules engine, AI strategies, traditional theme, persistence, and keyboard parity are in place.
 
-**Phase 2 status: in progress.** Doubling cube fully wired: slice 1 (mechanics, UI, Crawford handling, schema v6 → v7) shipped under ADR-0020; slice 2 (AI cube competence per difficulty — `cubeWinChance` proxy + per-strategy thresholds) shipped under ADR-0021. Sound effects and the high-contrast theme are the remaining Phase 2 items.
+**Phase 2 status: in progress.** Doubling cube fully wired (ADR-0020 mechanics + ADR-0021 AI competence). Sound effects (ADR-0022) shipped — 18 synthesised WAV placeholders covering dice rolls (5 variants), checker moves, hits, dance, bear-off, win/loss/gammon/backgammon/match-won, cube offer/take/drop, illegal-move. High-contrast theme is the remaining Phase 2 item.
 
 ## What this project is
 

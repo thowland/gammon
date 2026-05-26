@@ -8,6 +8,7 @@ import { PipCount } from './ui/PipCount';
 import { PrimaryActions } from './ui/PrimaryActions';
 import { DoubleOfferDialog } from './ui/DoubleOfferDialog';
 import { ResignDialog } from './ui/ResignDialog';
+import { useSoundEffects } from './ui/useSoundEffects';
 import { RotateHint } from './ui/RotateHint';
 import { RulesHelp } from './ui/RulesHelp';
 import { Scoreboard } from './ui/Scoreboard';
@@ -65,6 +66,12 @@ function AppShell(): ReactElement {
   // re-render, the effect never fires, and the attempt is silently
   // dropped on the floor.
   const [attemptTick, setAttemptTick] = useState(0);
+  // Monotonic counter that ticks every time the wrapped dispatcher
+  // detects an illegal MoveChecker attempt. `useSoundEffects` keys off
+  // changes to this counter to fire the `illegal-move` clip. Distinct
+  // from `attemptTick` (which fires on every attempt) — we only want
+  // the illegal-move sound on actually-illegal attempts.
+  const [illegalAttemptTick, setIllegalAttemptTick] = useState(0);
 
   const dispatch = useCallback(
     (action: GameAction): void => {
@@ -115,6 +122,7 @@ function AppShell(): ReactElement {
     if (pendingAttemptRef.current && pendingAttemptRef.current.board === state.board) {
       if (state.gameResult === null) {
         setStatusMessage({ text: "That move isn't legal.", kind: 'warn' });
+        setIllegalAttemptTick((n) => n + 1);
       }
     }
     pendingAttemptRef.current = null;
@@ -179,6 +187,13 @@ function AppShell(): ReactElement {
     dispatch({ type: 'Resign' });
     setResignOpen(false);
   }, [dispatch]);
+
+  // Wire sound effects. The hook owns the AudioEngine instance and
+  // plays sounds on state transitions; `state.settings.soundEnabled`
+  // drives mute. The illegal-attempt counter feeds the `illegal-move`
+  // clip via a separate signal (the reducer can't differentiate a
+  // rejected MoveChecker from a stable state).
+  useSoundEffects(state, illegalAttemptTick);
 
   // Auto-hide Show Moves when the player commits a move (the
   // turn-snapshots length drops back to ≤ 1 after EndTurn / dance
