@@ -39,6 +39,29 @@
      the labels invisible. */
   --gammon-point-label-color: #e8dcb8;
 
+  /* Board-layer accent colours. Mirror `themes/traditional.ts`
+     `accent.*` — the JS constants stay as the structured source of
+     truth, but anywhere these are painted into SVG via CSS (rather
+     than inline `fill=`/`stroke=`), use the variable so a future
+     high-contrast theme can swap them globally without re-rendering
+     the React tree. ADR-0022 follow-up — sweep 2026-05-26. */
+  --gammon-accent-selection: #f4d35e;
+  --gammon-accent-legal-target: #7fb069;
+  --gammon-accent-turn-glow-human: #a8d8a8;
+  --gammon-accent-turn-glow-ai: #d8a8a8;
+
+  /* Subtle dark strokes used to outline SVG elements against the
+     wood-grain frame. Three step values cover the existing
+     1.0 / 0.6 / 0.4 / 0.35 alpha range seen across Bar / OffTray /
+     Point / Checker. */
+  --gammon-svg-border-strong: rgba(0, 0, 0, 0.6);
+  --gammon-svg-border-mid: rgba(0, 0, 0, 0.4);
+  --gammon-svg-border-faint: rgba(0, 0, 0, 0.35);
+
+  /* Ghost (drag-preview) checker stroke — distinct from the rim of
+     the real disc so the ghost reads as "in flight". */
+  --gammon-ghost-checker-stroke: #888;
+
   /* Page background gradient. */
   --gammon-page-bg-start: #1f2c20;
   --gammon-page-bg-end: #0d1410;
@@ -1127,6 +1150,38 @@ svg .gammon-point-hit:focus-visible {
    in :root. Class lives on the SVG `<text>` element in Point.tsx. */
 .gammon-point-label {
   fill: var(--gammon-point-label-color);
+}
+
+/* The board's root SVG element. Disables native touch/scroll on the
+   board surface so drag gestures don't fight the browser, and
+   prevents text selection on long-press. */
+.gammon-board-svg {
+  touch-action: none;
+  user-select: none;
+  display: block;
+}
+
+/* Cursor cue for SVG hit-areas that the user can click but don't
+   already inherit one. Applied to the DiceTray click target and the
+   doubling cube when offerable. */
+.gammon-clickable {
+  cursor: pointer;
+}
+
+/* The cube is clickable iff `data-cube-offerable="true"` — drive the
+   cursor from that attribute so the JSX doesn't need an inline style
+   that branches on the same state. */
+[data-cube-offerable='true'] {
+  cursor: pointer;
+}
+
+/* DOM-present-but-hidden backwards-compat shadow buttons in
+   Controls.tsx (test fixture surface). Equivalent to `display:none`
+   without an inline style; kept around so the long-standing
+   `data-testid` selectors keep finding the buttons even when their
+   visible counterpart in PrimaryActions isn't on screen. */
+.gammon-hidden-shadow {
+  display: none;
 }
 
 /* ---------- Reduced motion ---------------------------------------- */

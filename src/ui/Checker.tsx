@@ -41,7 +41,11 @@ export function Checker({
   const fill =
     side === 'white' ? `url(#${GRADIENT_IDS.checkerWhite})` : `url(#${GRADIENT_IDS.checkerBlack})`;
   const rimColor = side === 'white' ? colors.checker.white.rim : colors.checker.black.rim;
-  const stroke = selected ? colors.accent.selection : ghost ? '#888' : rimColor;
+  const stroke = selected
+    ? colors.accent.selection
+    : ghost
+      ? 'var(--gammon-ghost-checker-stroke)'
+      : rimColor;
   const opacity = ghost ? 0.6 : 1;
   return (
     <g

@@ -85,7 +85,7 @@ export function DiceClickArea({ action, onClick }: DiceClickAreaProps): ReactEle
       width={r.width}
       height={r.height}
       fill="transparent"
-      style={{ cursor: 'pointer' }}
+      className="gammon-clickable"
       onClick={onClick}
       aria-label={label}
       role="button"
@@ -174,7 +174,7 @@ export function DiceTray({
           rx={8}
           ry={8}
           fill="none"
-          stroke="#f4d35e"
+          stroke="var(--gammon-accent-selection)"
           strokeWidth={2}
           pointerEvents="none"
         />

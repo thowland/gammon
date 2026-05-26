@@ -28,7 +28,7 @@ export function OffTray({ off, selected }: OffTrayProps): ReactElement {
   void off;
   const whiteTray = offTrayGeometry('white');
   const blackTray = offTrayGeometry('black');
-  const stroke = selected ? colors.accent.selection : 'rgba(0,0,0,0.6)';
+  const stroke = selected ? colors.accent.selection : 'var(--gammon-svg-border-strong)';
   const strokeWidth = selected ? 3 : 1;
   return (
     <g

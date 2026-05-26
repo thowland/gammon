@@ -118,6 +118,48 @@ describe('Sprint 9 — dice tumble', () => {
   });
 });
 
+describe('Inline-style → CSS extraction (sweep 2026-05-26)', () => {
+  function renderBoardOnly(): void {
+    const storage = new MemoryStorage();
+    render(
+      <GameProvider rng={seededRng(1)} storage={storage} aiMoveDelayMs={0}>
+        <Board />
+      </GameProvider>
+    );
+  }
+
+  it('the board SVG uses the gammon-board-svg class, not inline style', () => {
+    renderBoardOnly();
+    const svg = screen.getByTestId('board-svg');
+    expect(svg.getAttribute('class')).toContain('gammon-board-svg');
+    expect(svg.getAttribute('style')).toBeFalsy();
+  });
+
+  it('CSS variables for accent + border colors are defined in styles.css', async () => {
+    // jsdom doesn't reliably resolve CSS custom properties via
+    // getComputedStyle, so we check the source file directly. This
+    // pins the variable names so a rename in styles.css fails the
+    // test (and reminds the editor to update JSX references).
+    const path = await import('node:path');
+    const fs = await import('node:fs/promises');
+    const cssPath = path.join(process.cwd(), 'src', 'styles.css');
+    const css = await fs.readFile(cssPath, 'utf-8');
+    for (const v of [
+      '--gammon-accent-selection',
+      '--gammon-accent-legal-target',
+      '--gammon-accent-turn-glow-human',
+      '--gammon-accent-turn-glow-ai',
+      '--gammon-svg-border-strong',
+      '--gammon-svg-border-mid',
+      '--gammon-svg-border-faint',
+      '--gammon-ghost-checker-stroke',
+      '--gammon-point-label-color',
+    ]) {
+      expect(css.includes(`${v}:`), `missing CSS var ${v}`).toBe(true);
+    }
+  });
+});
+
 describe('Point number labels — legibility (bug 2026-05-26)', () => {
   // The point labels at the top (13-24) and bottom (1-12) of the
   // board sit on the dark walnut frame. They were originally given

@@ -448,12 +448,12 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
       width="100%"
       height="100%"
       preserveAspectRatio="xMidYMid meet"
-      style={{ touchAction: 'none', userSelect: 'none', display: 'block' }}
+      className="gammon-board-svg"
+      data-testid="board-svg"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerCancel}
-      data-testid="board-svg"
       data-drag-over-legal={dragOverLegal ? 'true' : 'false'}
       data-theme="traditional"
       data-glow-side={glowSide ?? ''}
@@ -602,13 +602,20 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
           width={6 * POINT_WIDTH}
           height={BOARD_HEIGHT - TOP_MARGIN * 2}
           fill="none"
-          stroke={glowSide === 'white' ? '#a8d8a8' : '#d8a8a8'}
+          stroke={
+            glowSide === 'white'
+              ? 'var(--gammon-accent-turn-glow-human)'
+              : 'var(--gammon-accent-turn-glow-ai)'
+          }
           strokeWidth={2}
           opacity={0.85}
           pointerEvents="none"
           style={
             {
-              '--gammon-glow-color': glowSide === 'white' ? '#a8d8a8' : '#d8a8a8',
+              '--gammon-glow-color':
+                glowSide === 'white'
+                  ? 'var(--gammon-accent-turn-glow-human)'
+                  : 'var(--gammon-accent-turn-glow-ai)',
             } as CSSProperties
           }
         />

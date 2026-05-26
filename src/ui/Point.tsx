@@ -78,7 +78,7 @@ export function Point({ index, state, selected, legalTarget = false }: PointProp
       <path
         d={triangle}
         fill={fill}
-        stroke={selected ? colors.accent.selection : 'rgba(0,0,0,0.4)'}
+        stroke={selected ? colors.accent.selection : 'var(--gammon-svg-border-mid)'}
         strokeWidth={selected ? 3 : 0.6}
         data-testid={`triangle-${index}`}
       />

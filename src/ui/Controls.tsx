@@ -81,7 +81,7 @@ export function Controls({
           type="button"
           aria-hidden="true"
           tabIndex={-1}
-          style={{ display: 'none' }}
+          className="gammon-hidden-shadow"
           onClick={() => dispatch({ type: 'RollDice' })}
           data-testid="roll-button"
           disabled
@@ -94,7 +94,7 @@ export function Controls({
           type="button"
           aria-hidden="true"
           tabIndex={-1}
-          style={{ display: 'none' }}
+          className="gammon-hidden-shadow"
           onClick={() => dispatch({ type: 'EndTurn' })}
           data-testid="done-button"
           disabled={doneDisabledBecauseLogic}

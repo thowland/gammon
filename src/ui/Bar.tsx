@@ -46,7 +46,7 @@ export function Bar({ bar, selected }: BarProps): ReactElement {
         width={BAR_WIDTH}
         height={BOARD_HEIGHT - TOP_MARGIN * 2}
         fill={`url(#${GRADIENT_IDS.bar})`}
-        stroke={selected ? colors.accent.selection : 'rgba(0,0,0,0.6)'}
+        stroke={selected ? colors.accent.selection : 'var(--gammon-svg-border-strong)'}
         strokeWidth={selected ? 3 : 1}
         data-testid="bar-rect"
       />
@@ -56,7 +56,7 @@ export function Bar({ bar, selected }: BarProps): ReactElement {
         y1={TOP_MARGIN + 6}
         x2={x + BAR_WIDTH / 2}
         y2={BOARD_HEIGHT - TOP_MARGIN - 6}
-        stroke="rgba(0,0,0,0.35)"
+        stroke="var(--gammon-svg-border-faint)"
         strokeWidth={0.6}
         pointerEvents="none"
       />
