@@ -34,14 +34,12 @@ interface RenderOpts {
 
 function renderMenu(opts: RenderOpts = {}): {
   onOpenSettings: ReturnType<typeof vi.fn>;
-  onOpenStats: ReturnType<typeof vi.fn>;
   onOpenHelp: ReturnType<typeof vi.fn>;
   onOpenMoveLog: ReturnType<typeof vi.fn>;
   onResign: ReturnType<typeof vi.fn>;
   onToggleShowMoves: ReturnType<typeof vi.fn>;
 } {
   const onOpenSettings = vi.fn();
-  const onOpenStats = vi.fn();
   const onOpenHelp = vi.fn();
   const onOpenMoveLog = vi.fn();
   const onResign = vi.fn();
@@ -57,14 +55,13 @@ function renderMenu(opts: RenderOpts = {}): {
         showMoves={opts.showMoves ?? false}
         onToggleShowMoves={onToggleShowMoves}
         onOpenSettings={onOpenSettings}
-        onOpenStats={onOpenStats}
         onOpenHelp={onOpenHelp}
         onOpenMoveLog={onOpenMoveLog}
         onResign={onResign}
       />
     </GameProvider>
   );
-  return { onOpenSettings, onOpenStats, onOpenHelp, onOpenMoveLog, onResign, onToggleShowMoves };
+  return { onOpenSettings, onOpenHelp, onOpenMoveLog, onResign, onToggleShowMoves };
 }
 
 describe('HamburgerMenu: trigger and open/close', () => {
@@ -105,7 +102,6 @@ describe('HamburgerMenu: trigger and open/close', () => {
           showMoves={false}
           onToggleShowMoves={() => {}}
           onOpenSettings={() => {}}
-          onOpenStats={() => {}}
           onOpenHelp={() => {}}
           onOpenMoveLog={() => {}}
           onResign={() => {}}
@@ -160,8 +156,8 @@ describe('HamburgerMenu: items and disabled-state rules', () => {
     expect((screen.getByTestId('resign-button') as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('Settings, Help, and Stats are always enabled and call their callbacks', () => {
-    const { onOpenSettings, onOpenHelp, onOpenStats } = renderMenu();
+  it('Settings and Help are always enabled and call their callbacks', () => {
+    const { onOpenSettings, onOpenHelp } = renderMenu();
     fireEvent.click(screen.getByTestId('hamburger-button'));
     fireEvent.click(screen.getByTestId('settings-button'));
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
@@ -170,9 +166,12 @@ describe('HamburgerMenu: items and disabled-state rules', () => {
     fireEvent.click(screen.getByTestId('hamburger-button'));
     fireEvent.click(screen.getByTestId('help-button'));
     expect(onOpenHelp).toHaveBeenCalledTimes(1);
+  });
+
+  it('Stats menu item has been removed (Stats lives inside Settings only)', () => {
+    renderMenu();
     fireEvent.click(screen.getByTestId('hamburger-button'));
-    fireEvent.click(screen.getByTestId('stats-button'));
-    expect(onOpenStats).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('stats-button')).toBeNull();
   });
 
   it('Resign menu item invokes the parent resign opener', () => {

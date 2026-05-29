@@ -81,6 +81,14 @@ export const modernColors: ThemeColors = {
     turnGlowHuman: '#a0d8b0',
     turnGlowAi: '#e8a0a8',
   },
+  dialog: {
+    // Modern's frame is silver — too light to put cream/white text on.
+    // The dialog uses a deep navy gradient (pulled from the page
+    // background) so off-white text reads with strong contrast.
+    bgStart: '#1a2740',
+    bgEnd: '#0c1424',
+    text: '#f4f7fb',
+  },
   dice: {
     // White die — bright white body, dark navy pips.
     white: {

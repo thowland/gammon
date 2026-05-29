@@ -113,6 +113,13 @@
   --gammon-dice-black-end: #3a2210;
   --gammon-dice-black-pip: #f0d9b5;
   --gammon-dice-black-border: #0a0502;
+  /* Dialog backgrounds — see `themes/<id>.ts` `dialog` field. Default
+     to the Classic walnut gradient with cream text; lighter-frame
+     themes (Modern) override these via the active theme so dialog
+     text stays legible. ADR-0023 follow-up 2026-05-29. */
+  --gammon-dialog-bg-start: #7a4a23;
+  --gammon-dialog-bg-end: #3a1d09;
+  --gammon-dialog-text: #f0d9b5;
 
   /* ADR-0014: spacing scale used by the primary actions strip,
      hamburger menu, and right-column section gaps. Names mirror the
@@ -156,13 +163,6 @@
      confirm button. Distinct from the warm gold so the irreversible
      action reads as warning-coloured against the modal surface. */
   --gammon-destructive: #a8442a;
-
-  /* Text colour for content painted directly on the dark frame. The
-     theme-supplied `--gammon-checker-black-label` is the "readable on
-     dark surface" label colour in every palette (cream in traditional,
-     white in high-contrast, cool grey in dark, off-white in modern),
-     so we alias it for legibility on the Settings modal background. */
-  --gammon-text-on-frame: var(--gammon-checker-black-label, #f0e6d2);
 }
 
 * {
@@ -886,11 +886,11 @@ button:disabled {
 .resign-dialog,
 .reset-stats-dialog,
 .move-log-dialog {
-  background: linear-gradient(180deg, var(--gammon-frame-light), var(--gammon-frame-dark));
+  background: linear-gradient(180deg, var(--gammon-dialog-bg-start), var(--gammon-dialog-bg-end));
   border: 1px solid rgba(216, 197, 160, 0.35);
   border-radius: 8px;
   padding: 16px 20px;
-  color: var(--gammon-text-on-frame);
+  color: var(--gammon-dialog-text);
   max-width: 600px;
   max-height: 80vh;
   overflow-y: auto;
@@ -911,7 +911,7 @@ button:disabled {
   font-size: 16px;
   margin-top: 12px;
   margin-bottom: 6px;
-  color: var(--gammon-text-on-frame);
+  color: var(--gammon-dialog-text);
 }
 
 .settings-row {

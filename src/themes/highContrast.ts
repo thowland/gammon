@@ -85,6 +85,11 @@ export const highContrastColors: ThemeColors = {
     turnGlowHuman: '#9eff5a',
     turnGlowAi: '#ff6ad5',
   },
+  dialog: {
+    bgStart: '#1a1a1a',
+    bgEnd: '#000000',
+    text: '#ffffff',
+  },
   dice: {
     // Pure white die for the human; pure black with white pips for
     // the AI. Borders are the opposite colour so each die rim reads

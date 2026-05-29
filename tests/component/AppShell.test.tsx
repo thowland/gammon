@@ -60,12 +60,13 @@ describe('App shell — ADR-0016 layout refactor', () => {
     expect(screen.queryByTestId('settings-panel')).toBeNull();
   });
 
-  it('hamburger > Stats opens the settings panel deep-linked to stats', () => {
+  it('hamburger > Stats item is gone; Stats lives inside Settings only', () => {
     render(<App />);
     openMenu();
-    fireEvent.click(screen.getByTestId('stats-button'));
+    expect(screen.queryByTestId('stats-button')).toBeNull();
+    // Settings still renders the stats section when opened.
+    fireEvent.click(screen.getByTestId('settings-button'));
     expect(screen.getByTestId('settings-panel')).toBeInTheDocument();
-    // The stats section is rendered inside the panel.
     expect(screen.getByTestId('settings-stats-list')).toBeInTheDocument();
   });
 

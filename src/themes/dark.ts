@@ -78,6 +78,11 @@ export const darkColors: ThemeColors = {
     turnGlowHuman: '#7fc488',
     turnGlowAi: '#c88888',
   },
+  dialog: {
+    bgStart: '#2e323a',
+    bgEnd: '#16191f',
+    text: '#cfd5df',
+  },
   dice: {
     // White die — soft white body, dark pips.
     white: {

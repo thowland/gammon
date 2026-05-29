@@ -16,13 +16,6 @@ import { Scoreboard } from './Scoreboard';
 export interface HamburgerMenuProps {
   /** Called when the user picks "Settings". */
   readonly onOpenSettings: () => void;
-  /**
-   * Called when the user picks "Stats". The implementation deep-links
-   * into the Settings modal scrolled to the Stats section (per the
-   * resolved Q1 from the UXD spec). The handler typically calls the
-   * same opener as `onOpenSettings` but with a section hint.
-   */
-  readonly onOpenStats: () => void;
   /** Called when the user picks "Rules help". */
   readonly onOpenHelp: () => void;
   /** Called when the user picks "Move log" — ADR-0016. */
@@ -53,7 +46,7 @@ export interface HamburgerMenuProps {
  * Group dividers (no labels — per the resolved Q4):
  *     TURN   : Undo last die · Reset turn · Show Moves
  *     GAME   : Resign · New match
- *     META   : Settings · Rules help · Stats
+ *     META   : Move log · Settings · Rules help
  *
  * "New match" mid-match shows a confirm dialog; after match-over
  * dispatches `NewGame` directly (per the resolved Q3).
@@ -68,7 +61,6 @@ export interface HamburgerMenuProps {
  */
 export function HamburgerMenu({
   onOpenSettings,
-  onOpenStats,
   onOpenHelp,
   onOpenMoveLog,
   onResign,
@@ -202,11 +194,6 @@ export function HamburgerMenu({
     closeAndReturnFocus();
   }, [onOpenSettings, closeAndReturnFocus]);
 
-  const handleOpenStats = useCallback((): void => {
-    onOpenStats();
-    closeAndReturnFocus();
-  }, [onOpenStats, closeAndReturnFocus]);
-
   const handleOpenHelp = useCallback((): void => {
     onOpenHelp();
     closeAndReturnFocus();
@@ -301,9 +288,6 @@ export function HamburgerMenu({
             </MenuItem>
             <MenuItem testid="help-button" onSelect={handleOpenHelp}>
               Rules help
-            </MenuItem>
-            <MenuItem testid="stats-button" onSelect={handleOpenStats}>
-              Stats
             </MenuItem>
           </MenuGroup>
         </div>

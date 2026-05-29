@@ -13,7 +13,7 @@ import { useThemeEffect } from './ui/useThemeEffect';
 import { RotateHint } from './ui/RotateHint';
 import { RulesHelp } from './ui/RulesHelp';
 import { Scoreboard } from './ui/Scoreboard';
-import { SettingsPanel, type SettingsSection } from './ui/SettingsPanel';
+import { SettingsPanel } from './ui/SettingsPanel';
 import { StatusMessage, type StatusKind } from './ui/StatusMessage';
 import { TurnIndicator } from './ui/TurnIndicator';
 import type { GameAction, GameState } from './state/game';
@@ -46,7 +46,6 @@ function AppShell(): ReactElement {
   const baseDispatch = useGameDispatch();
   const [showMoves, setShowMoves] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<SettingsSection>('game');
   const [helpOpen, setHelpOpen] = useState(false);
   const [resignOpen, setResignOpen] = useState(false);
   const [moveLogOpen, setMoveLogOpen] = useState(false);
@@ -165,18 +164,8 @@ function AppShell(): ReactElement {
   }, [state, attemptTick]);
 
   const toggleShowMoves = useCallback(() => setShowMoves((v) => !v), []);
-  const openSettings = useCallback(() => {
-    setSettingsSection('game');
-    setSettingsOpen(true);
-  }, []);
-  const openStats = useCallback(() => {
-    setSettingsSection('stats');
-    setSettingsOpen(true);
-  }, []);
-  const closeSettings = useCallback(() => {
-    setSettingsOpen(false);
-    setSettingsSection('game');
-  }, []);
+  const openSettings = useCallback(() => setSettingsOpen(true), []);
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const openHelp = useCallback(() => setHelpOpen(true), []);
   const closeHelp = useCallback(() => setHelpOpen(false), []);
   const openMoveLog = useCallback(() => setMoveLogOpen(true), []);
@@ -237,7 +226,6 @@ function AppShell(): ReactElement {
                   showMoves={showMoves}
                   onToggleShowMoves={toggleShowMoves}
                   onOpenSettings={openSettings}
-                  onOpenStats={openStats}
                   onOpenHelp={openHelp}
                   onOpenMoveLog={openMoveLog}
                   onResign={openResign}
@@ -250,11 +238,7 @@ function AppShell(): ReactElement {
           </div>
         </div>
         <GameOverPanel />
-        <SettingsPanel
-          open={settingsOpen}
-          onClose={closeSettings}
-          defaultSection={settingsSection}
-        />
+        <SettingsPanel open={settingsOpen} onClose={closeSettings} />
         <RulesHelp open={helpOpen} onClose={closeHelp} />
         <MoveLogDialog open={moveLogOpen} onClose={closeMoveLog} />
         <ResignDialog open={resignOpen} onConfirm={confirmResign} onCancel={closeResign} />

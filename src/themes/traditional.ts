@@ -83,6 +83,22 @@ export interface ThemeColors {
     readonly turnGlowHuman: string;
     readonly turnGlowAi: string;
   };
+  /**
+   * Modal dialog backgrounds (Settings, Rules help, Resign confirm,
+   * etc.). Kept separate from `frame.*` because some themes (Modern)
+   * have a light frame that's unreadable behind dialog text — the
+   * dialog needs to be darker than the frame in those cases. Every
+   * theme must populate this field; the theme-registry test fails
+   * otherwise.
+   */
+  readonly dialog: {
+    /** Top of the vertical gradient on the dialog body. */
+    readonly bgStart: string;
+    /** Bottom of the vertical gradient on the dialog body. */
+    readonly bgEnd: string;
+    /** Body text colour, must contrast strongly with the gradient. */
+    readonly text: string;
+  };
   /** Dice — colour-coded by the side that rolled them. */
   readonly dice: {
     /** Ivory die — white player. */
@@ -205,6 +221,13 @@ export const traditionalColors: ThemeColors = {
     legalTarget: '#7fb069', // sage green (colourblind-distinct vs gold)
     turnGlowHuman: '#a8d8a8',
     turnGlowAi: '#d8a8a8',
+  },
+  dialog: {
+    // Same walnut gradient as the frame — Classic's frame is already
+    // dark enough that cream text reads cleanly.
+    bgStart: '#7a4a23',
+    bgEnd: '#3a1d09',
+    text: '#f0d9b5',
   },
   dice: {
     // White player's dice — ivory body, dark pips. (Same values as the
