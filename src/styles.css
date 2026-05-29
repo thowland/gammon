@@ -515,6 +515,15 @@ button:disabled {
   right: 0;
   min-width: 260px;
   max-width: 320px;
+  /* Cap the menu height so it never extends past the bottom of the
+     viewport on short screens (phone-landscape especially — the menu
+     has up to 8 items + dividers + the info group, ~500px tall, but
+     phone-landscape viewports are ~375px). overscroll-behavior keeps
+     the page from scrolling when the user swipes the menu list.
+     ADR-0018 follow-up. */
+  max-height: calc(100vh - var(--gammon-hamburger-size) - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: linear-gradient(180deg, rgba(40, 30, 18, 0.92), rgba(20, 14, 8, 0.92));
   border: 1px solid rgba(216, 197, 160, 0.3);
   border-radius: 6px;

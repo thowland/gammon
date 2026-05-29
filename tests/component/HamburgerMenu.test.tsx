@@ -231,3 +231,23 @@ describe('HamburgerMenu: New match item', () => {
     expect(screen.queryByTestId('new-match-confirm')).toBeNull();
   });
 });
+
+describe('HamburgerMenu: short-viewport overflow (bug 2026-05-29)', () => {
+  // On phone-landscape (height ~ 375 px) the menu was tall enough to
+  // run off the bottom of the viewport — up to 8 items + 2 dividers
+  // + the info group adds ~500 px. The fix caps height at
+  // `calc(100vh - hamburger - 16px)` and adds overflow-y: auto so the
+  // list scrolls when it doesn't fit. Source-file check because
+  // jsdom doesn't reliably resolve viewport-relative CSS values.
+  it('the .gammon-menu rule declares max-height and overflow-y', async () => {
+    const path = await import('node:path');
+    const fs = await import('node:fs/promises');
+    const cssPath = path.join(process.cwd(), 'src', 'styles.css');
+    const css = await fs.readFile(cssPath, 'utf-8');
+    // Match the .gammon-menu block (not other selectors).
+    const block = /\.gammon-menu\s*\{[^}]+\}/.exec(css);
+    expect(block, '.gammon-menu rule not found').not.toBeNull();
+    expect(block![0]).toMatch(/max-height\s*:/);
+    expect(block![0]).toMatch(/overflow-y\s*:\s*auto/);
+  });
+});
