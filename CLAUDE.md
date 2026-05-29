@@ -4,7 +4,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Phase 1 status: complete.** All 11 sprints have shipped. The four-tier test suite, rules engine, AI strategies, traditional theme, persistence, and keyboard parity are in place.
 
-**Phase 2 complete.** Doubling cube (ADR-0020 + ADR-0021), sound effects (ADR-0022), and the theme system (ADR-0023) all shipped. Four themes available end-to-end: Classic (traditional walnut), High contrast (AAA luminance, accessibility), Modern (blues + whites), Dark mode. Adding a fifth theme is documented as a four-step workflow in `themes/index.ts`.
+**Phase 2 complete (2026-05-29).** All PRD §6 items closed:
+
+- Doubling cube + Crawford / post-Crawford (ADR-0020); cube glyph IS the Double affordance (the original separate button was folded into the cube on user feedback).
+- AI cube competence per difficulty (ADR-0021) via `cubeWinChance` proxy + per-strategy thresholds. A future rollout-based expert+ would override the same `shouldOfferDouble` / `shouldAcceptDouble` methods.
+- Sound effects (ADR-0022): 18 synthesised WAV placeholders (replaceable by dropping files into `public/sounds/`), Web Audio engine with mute toggle, off by default.
+- Theme system (ADR-0023): four themes (Classic / High contrast / Modern / Dark) driven by 38 CSS variables that flow through `useThemeEffect`. A fifth theme is a four-step workflow documented in `themes/index.ts`.
+- Settings-panel polish: destructive Reset Stats confirmation dialog, helper text under the cube and match-length rows, theme-aware modal (previously walnut regardless of active theme), 44px-min row heights, win-rate stats display, full ARIA wiring.
+- Jacoby rule: closed as N/A (ADR-0024) — would land alongside a future money-play mode.
+
+PRD Appendix B documents the deviations and expansions. Phase 3 (lookahead Expert+, full screen-reader support, money-play, stats dashboard, optional cross-device sync) is undecided.
 
 ## What this project is
 
