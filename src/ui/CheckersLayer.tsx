@@ -30,7 +30,7 @@
 import type { CSSProperties, ReactElement } from 'react';
 import type { Side } from '../rules/board';
 import { FILTER_IDS, GRADIENT_IDS } from '../themes';
-import { traditionalColors as colors } from '../themes/traditional';
+import { cssVar } from '../themes/cssVars';
 import type { Slot, Slots } from './checkerSlots';
 import { CHECKER_RADIUS, slotCoordinates } from './layout';
 
@@ -62,7 +62,7 @@ export function CheckersLayer({ slots, hitToBarMarker = null }: CheckersLayerPro
             ? `url(#${GRADIENT_IDS.checkerWhite})`
             : `url(#${GRADIENT_IDS.checkerBlack})`;
         const rimColor =
-          slot.side === 'white' ? colors.checker.white.rim : colors.checker.black.rim;
+          slot.side === 'white' ? cssVar('checkerWhiteRim') : cssVar('checkerBlackRim');
         const isHitToBar =
           hitToBarMarker?.has(`${slot.side}|${String(slot.position)}|${slot.stackIndex}`) ?? false;
         // Position is set via the CSS `transform` property (in `style`)

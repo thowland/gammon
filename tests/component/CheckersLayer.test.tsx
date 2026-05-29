@@ -244,3 +244,36 @@ describe('CheckersLayer — ADR-0015 sliding animation', () => {
     }
   });
 });
+
+describe('CheckersLayer — rim is theme-driven (bug 2026-05-29)', () => {
+  // The previous implementation imported `traditionalColors` directly
+  // so the rim stayed at the traditional walnut value regardless of
+  // active theme. In high-contrast the rim should switch to white for
+  // black checkers (so they're distinguishable from black triangles);
+  // this regression asserts the stroke is a `var(--gammon-...)`
+  // reference, not a literal colour.
+  function renderInitial() {
+    const storage = new MemoryStorage();
+    render(
+      <GameProvider rng={seededRng(1)} storage={storage} aiMoveDelayMs={0}>
+        <Board />
+      </GameProvider>
+    );
+  }
+
+  it('black checker outer circle stroke is var(--gammon-checker-black-rim)', () => {
+    renderInitial();
+    const blacks = screen.getAllByTestId('checker-black');
+    expect(blacks.length).toBeGreaterThan(0);
+    const outer = blacks[0]!.querySelector('circle');
+    expect(outer?.getAttribute('stroke')).toBe('var(--gammon-checker-black-rim)');
+  });
+
+  it('white checker outer circle stroke is var(--gammon-checker-white-rim)', () => {
+    renderInitial();
+    const whites = screen.getAllByTestId('checker-white');
+    expect(whites.length).toBeGreaterThan(0);
+    const outer = whites[0]!.querySelector('circle');
+    expect(outer?.getAttribute('stroke')).toBe('var(--gammon-checker-white-rim)');
+  });
+});
