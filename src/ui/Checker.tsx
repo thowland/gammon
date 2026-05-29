@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import type { Side } from '../rules/board';
 import { FILTER_IDS, GRADIENT_IDS } from '../themes';
-import { traditionalColors as colors } from '../themes/traditional';
+import { cssVar } from '../themes/cssVars';
 import { CHECKER_RADIUS } from './layout';
 
 export interface CheckerProps {
@@ -40,9 +40,9 @@ export function Checker({
 }: CheckerProps): ReactElement {
   const fill =
     side === 'white' ? `url(#${GRADIENT_IDS.checkerWhite})` : `url(#${GRADIENT_IDS.checkerBlack})`;
-  const rimColor = side === 'white' ? colors.checker.white.rim : colors.checker.black.rim;
+  const rimColor = side === 'white' ? cssVar('checkerWhiteRim') : cssVar('checkerBlackRim');
   const stroke = selected
-    ? colors.accent.selection
+    ? cssVar('accentSelection')
     : ghost
       ? 'var(--gammon-ghost-checker-stroke)'
       : rimColor;

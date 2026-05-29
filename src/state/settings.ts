@@ -16,10 +16,19 @@
  */
 
 /**
- * Theme identifier. The literal type pins us to a single Phase 1 value;
- * Phase 3 widens to `'traditional' | 'high-contrast' | ...`.
+ * Theme identifier. ADR-0023 widens the literal beyond Phase 1's
+ * single value. Add new ids here when registering new themes (see
+ * `src/themes/index.ts` for the full workflow).
  */
-export type Theme = 'traditional';
+export type Theme = 'traditional' | 'high-contrast' | 'modern' | 'dark';
+
+/** All theme ids — handy for the settings dropdown and tests. */
+export const ALL_THEME_IDS: ReadonlyArray<Theme> = [
+  'traditional',
+  'high-contrast',
+  'modern',
+  'dark',
+];
 
 /** User settings — toggles from the Sprint 8 settings panel. */
 export interface Settings {
@@ -61,6 +70,13 @@ export function isSettings(v: unknown): v is Settings {
   if (typeof o.moveLogVisible !== 'boolean') return false;
   if (typeof o.soundEnabled !== 'boolean') return false;
   if (typeof o.cubeEnabled !== 'boolean') return false;
-  if (o.theme !== 'traditional') return false;
+  if (
+    o.theme !== 'traditional' &&
+    o.theme !== 'high-contrast' &&
+    o.theme !== 'modern' &&
+    o.theme !== 'dark'
+  ) {
+    return false;
+  }
   return true;
 }

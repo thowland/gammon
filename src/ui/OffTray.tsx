@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import type { SideBucket } from '../rules/board';
 import { GRADIENT_IDS } from '../themes';
-import { traditionalColors as colors } from '../themes/traditional';
+import { cssVar } from '../themes/cssVars';
 import { offTrayGeometry, positionTestId } from './layout';
 
 export interface OffTrayProps {
@@ -28,7 +28,7 @@ export function OffTray({ off, selected }: OffTrayProps): ReactElement {
   void off;
   const whiteTray = offTrayGeometry('white');
   const blackTray = offTrayGeometry('black');
-  const stroke = selected ? colors.accent.selection : 'var(--gammon-svg-border-strong)';
+  const stroke = selected ? cssVar('accentSelection') : 'var(--gammon-svg-border-strong)';
   const strokeWidth = selected ? 3 : 1;
   return (
     <g
@@ -51,7 +51,7 @@ export function OffTray({ off, selected }: OffTrayProps): ReactElement {
         y={blackTray.y + 4}
         width={blackTray.width - 8}
         height={blackTray.height - 8}
-        fill={colors.offTray.inner}
+        fill={cssVar('offTrayInner')}
         opacity={0.55}
       />
       <rect
@@ -68,7 +68,7 @@ export function OffTray({ off, selected }: OffTrayProps): ReactElement {
         y={whiteTray.y + 4}
         width={whiteTray.width - 8}
         height={whiteTray.height - 8}
-        fill={colors.offTray.inner}
+        fill={cssVar('offTrayInner')}
         opacity={0.55}
       />
     </g>

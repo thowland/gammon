@@ -62,9 +62,57 @@
      the real disc so the ghost reads as "in flight". */
   --gammon-ghost-checker-stroke: #888;
 
-  /* Page background gradient. */
-  --gammon-page-bg-start: #1f2c20;
-  --gammon-page-bg-end: #0d1410;
+  /* Page background gradient. These mirror the active theme's
+     `background.start` / `background.end` via the
+     --gammon-bg-* vars; kept as aliases below for callers that
+     already reference the older `--gammon-page-bg-*` names. */
+  --gammon-page-bg-start: var(--gammon-bg-start);
+  --gammon-page-bg-end: var(--gammon-bg-end);
+
+  /* ============================================================
+     Theme palette — full set of colour custom properties (ADR-0023).
+     Default values are the traditional theme (see
+     `src/themes/traditional.ts`). The `useThemeEffect` hook
+     overrides these on `documentElement.style` when the user picks
+     a non-traditional theme. SVG `<stop stop-color>` and component
+     fills/strokes reference these via `var(--...)` so a theme swap
+     is a pure CSS variable update.
+     ============================================================ */
+  --gammon-bg-start: #1f2c20;
+  --gammon-bg-end: #0d1410;
+  --gammon-frame-light: #7a4a23;
+  --gammon-frame-mid: #5a3115;
+  --gammon-frame-dark: #3a1d09;
+  --gammon-surface-light: #c9a279;
+  --gammon-surface-dark: #9b6b3f;
+  --gammon-point-light-top: #f0d9b5;
+  --gammon-point-light-bottom: #d8b88a;
+  --gammon-point-dark-top: #7a4a23;
+  --gammon-point-dark-bottom: #4a2a10;
+  --gammon-bar-start: #6a3d1a;
+  --gammon-bar-mid: #4a2810;
+  --gammon-bar-end: #2a1606;
+  --gammon-checker-white-highlight: #fff8e8;
+  --gammon-checker-white-mid: #e8dcb8;
+  --gammon-checker-white-shadow: #9c8b62;
+  --gammon-checker-white-rim: #5a4828;
+  --gammon-checker-white-label: #3a2a18;
+  --gammon-checker-black-highlight: #5a3a22;
+  --gammon-checker-black-mid: #3a2210;
+  --gammon-checker-black-shadow: #1a0d04;
+  --gammon-checker-black-rim: #0a0502;
+  --gammon-checker-black-label: #f0d9b5;
+  --gammon-off-tray-start: #6a3d1a;
+  --gammon-off-tray-end: #3a1d09;
+  --gammon-off-tray-inner: #2a1606;
+  --gammon-dice-white-start: #fdfdfb;
+  --gammon-dice-white-end: #e8e4d8;
+  --gammon-dice-white-pip: #1a1208;
+  --gammon-dice-white-border: #3a2a18;
+  --gammon-dice-black-start: #5a3a22;
+  --gammon-dice-black-end: #3a2210;
+  --gammon-dice-black-pip: #f0d9b5;
+  --gammon-dice-black-border: #0a0502;
 
   /* ADR-0014: spacing scale used by the primary actions strip,
      hamburger menu, and right-column section gaps. Names mirror the

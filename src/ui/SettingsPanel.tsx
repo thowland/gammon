@@ -1,6 +1,8 @@
 import { useEffect, useRef, type ReactElement } from 'react';
 import { ALL_STRATEGY_IDS } from '../ai';
 import type { AIStrategyId } from '../ai/strategy';
+import { ALL_THEME_IDS, type Theme } from '../state/settings';
+import { THEME_LABELS } from '../themes';
 import { useGameDispatch, useGameState } from './GameProvider';
 import { useFocusTrap } from './useFocusTrap';
 
@@ -223,12 +225,26 @@ export function SettingsPanel({
             Placeholder synthesised clips; replace files in `public/sounds/` to customise. See
             ADR-0022.
           </p>
-          <div className="settings-row">
+          <label className="settings-row">
             <span>Theme</span>
-            <span data-testid="settings-theme" className="settings-readonly">
-              Traditional
-            </span>
-          </div>
+            <select
+              data-testid="settings-theme"
+              value={state.settings.theme}
+              onChange={(e) =>
+                dispatch({
+                  type: 'SetSetting',
+                  key: 'theme',
+                  value: e.target.value as Theme,
+                })
+              }
+            >
+              {ALL_THEME_IDS.map((id) => (
+                <option key={id} value={id}>
+                  {THEME_LABELS[id]}
+                </option>
+              ))}
+            </select>
+          </label>
         </section>
 
         <section className="settings-section" id="settings-stats">

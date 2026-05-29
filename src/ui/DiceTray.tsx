@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactElement } from 'react';
 import type { Dice, DieValue } from '../dice/dice';
 import type { Side } from '../rules/board';
 import { FILTER_IDS, GRADIENT_IDS } from '../themes';
-import { traditionalColors as colors } from '../themes/traditional';
+import { cssVar } from '../themes/cssVars';
 import { BAR_WIDTH, BOARD_HEIGHT, OFF_TRAY_WIDTH, POINT_WIDTH } from './layout';
 
 export interface DiceTrayProps {
@@ -219,7 +219,10 @@ function Die({ x, y, size, value, side, testId, tumbleKey }: DieProps): ReactEle
   // The `key` prop forces a remount on each fresh tumble, restarting
   // the CSS animation.
   const tumble = tumbleKey > 0;
-  const palette = side === 'white' ? colors.dice.white : colors.dice.black;
+  const palette =
+    side === 'white'
+      ? { border: cssVar('diceWhiteBorder'), pip: cssVar('diceWhitePip') }
+      : { border: cssVar('diceBlackBorder'), pip: cssVar('diceBlackPip') };
   const gradientId = side === 'white' ? GRADIENT_IDS.dice : GRADIENT_IDS.diceDark;
   return (
     <g

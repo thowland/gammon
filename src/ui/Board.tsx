@@ -13,7 +13,7 @@ import { type PointIndex, type Position, isPointIndex, isPosition } from '../rul
 import { legalDestinationsFrom } from '../rules/moves';
 import { canExtendTurn } from '../state/game';
 import { GRADIENT_IDS } from '../themes';
-import { traditionalColors as colors } from '../themes/traditional';
+import { cssVar } from '../themes/cssVars';
 import { useGameDispatch, useGameState } from './GameProvider';
 import { Bar } from './Bar';
 import { BoardDefs } from './BoardDefs';
@@ -875,7 +875,7 @@ function LegalTargetRing({ index }: { readonly index: PointIndex }): ReactElemen
       cx={geom.centerX}
       cy={(geom.baseY + geom.tipY) / 2}
       r={CHECKER_RADIUS / 2}
-      fill={colors.accent.legalTarget}
+      fill={cssVar('accentLegalTarget')}
       opacity={0.55}
       pointerEvents="none"
       data-testid={`legal-target-${index}`}

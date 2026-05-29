@@ -98,9 +98,20 @@ describe('SettingsPanel: toggles dispatch SetSetting', () => {
     expect((screen.getByTestId('settings-cube-enabled') as HTMLInputElement).checked).toBe(true);
   });
 
-  it("renders 'Traditional' as the read-only theme", () => {
+  it('theme selector lists all four themes including Classic (ADR-0023)', () => {
     renderPanel(true, () => {});
-    expect(screen.getByTestId('settings-theme').textContent).toContain('Traditional');
+    const select = screen.getByTestId('settings-theme') as HTMLSelectElement;
+    const labels = Array.from(select.options).map((o) => o.text);
+    expect(labels).toEqual(['Classic', 'High contrast', 'Modern', 'Dark']);
+  });
+
+  it('switching theme dispatches SetSetting', () => {
+    renderPanel(true, () => {});
+    const select = screen.getByTestId('settings-theme') as HTMLSelectElement;
+    expect(select.value).toBe('traditional');
+    fireEvent.change(select, { target: { value: 'dark' } });
+    // Round-trips through the reducer → next render the select shows dark.
+    expect((screen.getByTestId('settings-theme') as HTMLSelectElement).value).toBe('dark');
   });
 });
 

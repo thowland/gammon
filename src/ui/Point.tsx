@@ -1,7 +1,7 @@
 import type { KeyboardEvent, ReactElement } from 'react';
 import type { PointIndex, PointState } from '../rules/board';
 import { GRADIENT_IDS } from '../themes';
-import { traditionalColors as colors } from '../themes/traditional';
+import { cssVar } from '../themes/cssVars';
 import { useAIPreview } from './AIPreviewContext';
 import { POINT_HEIGHT, POINT_WIDTH, pointGeometry, positionTestId } from './layout';
 
@@ -78,7 +78,7 @@ export function Point({ index, state, selected, legalTarget = false }: PointProp
       <path
         d={triangle}
         fill={fill}
-        stroke={selected ? colors.accent.selection : 'var(--gammon-svg-border-mid)'}
+        stroke={selected ? cssVar('accentSelection') : 'var(--gammon-svg-border-mid)'}
         strokeWidth={selected ? 3 : 0.6}
         data-testid={`triangle-${index}`}
       />

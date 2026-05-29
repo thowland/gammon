@@ -9,6 +9,7 @@ import { PrimaryActions } from './ui/PrimaryActions';
 import { DoubleOfferDialog } from './ui/DoubleOfferDialog';
 import { ResignDialog } from './ui/ResignDialog';
 import { useSoundEffects } from './ui/useSoundEffects';
+import { useThemeEffect } from './ui/useThemeEffect';
 import { RotateHint } from './ui/RotateHint';
 import { RulesHelp } from './ui/RulesHelp';
 import { Scoreboard } from './ui/Scoreboard';
@@ -187,6 +188,12 @@ function AppShell(): ReactElement {
     dispatch({ type: 'Resign' });
     setResignOpen(false);
   }, [dispatch]);
+
+  // Apply the active theme's CSS variables to documentElement.
+  // ADR-0023: a useLayoutEffect inside the hook keeps the variable
+  // updates synchronous-after-commit so the user never sees a frame
+  // in the wrong theme on first paint.
+  useThemeEffect(state.settings.theme);
 
   // Wire sound effects. The hook owns the AudioEngine instance and
   // plays sounds on state transitions; `state.settings.soundEnabled`

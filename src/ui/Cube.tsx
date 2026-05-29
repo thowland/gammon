@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { canOfferDouble, type CubeOwner, type CubeValue } from '../rules/match';
-import { traditionalColors as colors } from '../themes/traditional';
+import { cssVar } from '../themes/cssVars';
 import { diceTrayHitRect } from './DiceTray';
 import { useGameDispatch, useGameState } from './GameProvider';
 import { BAR_WIDTH, BOARD_HEIGHT, OFF_TRAY_WIDTH, POINT_WIDTH, TOP_MARGIN } from './layout';
@@ -108,8 +108,8 @@ export function Cube({ value, owner, pending }: CubeProps): ReactElement {
         height={CUBE_SIZE}
         rx={6}
         ry={6}
-        fill={colors.checker.white.mid}
-        stroke={pending ? colors.accent.selection : colors.checker.white.rim}
+        fill={cssVar('checkerWhiteMid')}
+        stroke={pending ? cssVar('accentSelection') : cssVar('checkerWhiteRim')}
         strokeWidth={pending ? 3 : 1.5}
       />
       <text
@@ -119,7 +119,7 @@ export function Cube({ value, owner, pending }: CubeProps): ReactElement {
         dominantBaseline="central"
         fontSize={20}
         fontWeight="700"
-        fill={colors.checker.white.label}
+        fill={cssVar('checkerWhiteLabel')}
         pointerEvents="none"
       >
         {label}

@@ -490,7 +490,14 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
       // the others are booleans.
       const { key, value } = action;
       if (key === 'theme') {
-        if (value !== 'traditional') return state;
+        if (
+          value !== 'traditional' &&
+          value !== 'high-contrast' &&
+          value !== 'modern' &&
+          value !== 'dark'
+        ) {
+          return state;
+        }
         return { ...state, settings: { ...state.settings, theme: value } };
       }
       if (typeof value !== 'boolean') return state;

@@ -18,7 +18,7 @@
 
 import type { ReactElement } from 'react';
 import type { Board, PointIndex, Side, SideBucket } from '../rules/board';
-import { traditionalColors as colors } from '../themes/traditional';
+import { cssVar } from '../themes/cssVars';
 import {
   barCenter,
   barStackY,
@@ -52,7 +52,7 @@ export function StackCountLabels({ board }: StackCountLabelsProps): ReactElement
 
 function pointLabel(idx: PointIndex, count: number, side: Side): ReactElement {
   const geom = pointGeometry(idx);
-  const labelColor = side === 'white' ? colors.checker.white.label : colors.checker.black.label;
+  const labelColor = side === 'white' ? cssVar('checkerWhiteLabel') : cssVar('checkerBlackLabel');
   return (
     <text
       key={`point-${idx}`}
@@ -74,7 +74,7 @@ function pointLabel(idx: PointIndex, count: number, side: Side): ReactElement {
 function pushBarLabel(out: ReactElement[], bar: SideBucket, side: Side): void {
   const count = bar[side];
   if (count <= 5) return;
-  const labelColor = side === 'white' ? colors.checker.white.label : colors.checker.black.label;
+  const labelColor = side === 'white' ? cssVar('checkerWhiteLabel') : cssVar('checkerBlackLabel');
   // Anchor at the 5th visible position so the label paints on the
   // visible top disc, exactly as the pre-refactor Point used to.
   out.push(
@@ -98,7 +98,7 @@ function pushBarLabel(out: ReactElement[], bar: SideBucket, side: Side): void {
 function pushOffLabel(out: ReactElement[], off: SideBucket, side: Side): void {
   const count = off[side];
   if (count <= 5) return;
-  const labelColor = side === 'white' ? colors.checker.white.label : colors.checker.black.label;
+  const labelColor = side === 'white' ? cssVar('checkerWhiteLabel') : cssVar('checkerBlackLabel');
   const tray = offTrayGeometry(side);
   out.push(
     <text

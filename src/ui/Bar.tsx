@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import type { SideBucket } from '../rules/board';
 import { GRADIENT_IDS } from '../themes';
-import { traditionalColors as colors } from '../themes/traditional';
+import { cssVar } from '../themes/cssVars';
 import {
   BAR_WIDTH,
   BOARD_HEIGHT,
@@ -46,7 +46,7 @@ export function Bar({ bar, selected }: BarProps): ReactElement {
         width={BAR_WIDTH}
         height={BOARD_HEIGHT - TOP_MARGIN * 2}
         fill={`url(#${GRADIENT_IDS.bar})`}
-        stroke={selected ? colors.accent.selection : 'var(--gammon-svg-border-strong)'}
+        stroke={selected ? cssVar('accentSelection') : 'var(--gammon-svg-border-strong)'}
         strokeWidth={selected ? 3 : 1}
         data-testid="bar-rect"
       />

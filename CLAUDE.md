@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Phase 1 status: complete.** All 11 sprints have shipped. The four-tier test suite, rules engine, AI strategies, traditional theme, persistence, and keyboard parity are in place.
 
-**Phase 2 status: in progress.** Doubling cube fully wired (ADR-0020 mechanics + ADR-0021 AI competence). Sound effects (ADR-0022) shipped — 18 synthesised WAV placeholders covering dice rolls (5 variants), checker moves, hits, dance, bear-off, win/loss/gammon/backgammon/match-won, cube offer/take/drop, illegal-move. High-contrast theme is the remaining Phase 2 item.
+**Phase 2 complete.** Doubling cube (ADR-0020 + ADR-0021), sound effects (ADR-0022), and the theme system (ADR-0023) all shipped. Four themes available end-to-end: Classic (traditional walnut), High contrast (AAA luminance, accessibility), Modern (blues + whites), Dark mode. Adding a fifth theme is documented as a four-step workflow in `themes/index.ts`.
 
 ## What this project is
 

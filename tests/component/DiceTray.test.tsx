@@ -53,14 +53,15 @@ describe('DiceTray: side colour-coding', () => {
     expect(rect?.getAttribute('fill')).toBe(`url(#${GRADIENT_IDS.diceDark})`);
   });
 
-  it('pip colour is dark on white dice and cream on black dice', () => {
-    // White dice — pip is the dark dice.white.pip colour (#1a1208).
+  it('pip colour is theme-driven CSS variable per side (ADR-0023)', () => {
+    // White dice pip reads via var(--gammon-dice-white-pip); black via
+    // var(--gammon-dice-black-pip). The CSS variable defaults to the
+    // traditional palette (dark / cream) in styles.css `:root`.
     const cWhite = svgWrap(<DiceTray dice={{ d1: 3, d2: 5 }} side="white" />);
     const whitePip = cWhite.querySelector('[data-testid="die-1"] circle');
-    expect(whitePip?.getAttribute('fill')).toBe('#1a1208');
-    // Black dice — pip is the cream dice.black.pip colour (#f0d9b5).
+    expect(whitePip?.getAttribute('fill')).toBe('var(--gammon-dice-white-pip)');
     const cBlack = svgWrap(<DiceTray dice={{ d1: 3, d2: 5 }} side="black" />);
     const blackPip = cBlack.querySelector('[data-testid="die-1"] circle');
-    expect(blackPip?.getAttribute('fill')).toBe('#f0d9b5');
+    expect(blackPip?.getAttribute('fill')).toBe('var(--gammon-dice-black-pip)');
   });
 });
