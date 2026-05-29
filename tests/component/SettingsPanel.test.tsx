@@ -140,17 +140,14 @@ describe('SettingsPanel: stats display + reset', () => {
     expect(screen.getByTestId('settings-stats-expert')).toBeInTheDocument();
   });
 
-  it('reset stats button is wired (no exception)', () => {
+  it('Reset Stats button opens the confirmation dialog (does not dispatch directly)', () => {
     renderPanel(true, () => {});
-    const btn = screen.getByTestId('settings-reset-stats');
-    fireEvent.click(btn);
-    // No assertion failure means dispatch ran.
-    expect(btn).toBeInTheDocument();
+    expect(screen.queryByTestId('reset-stats-dialog')).toBeNull();
+    fireEvent.click(screen.getByTestId('settings-reset-stats'));
+    expect(screen.getByTestId('reset-stats-dialog')).toBeInTheDocument();
   });
-});
 
-describe('SettingsPanel: stats display reflects state', () => {
-  it('shows non-zero counters when stats are populated', () => {
+  it('confirming the reset dialog dispatches ResetStats and closes', () => {
     const initial = {
       ...initialGameState(),
       stats: {
@@ -164,7 +161,135 @@ describe('SettingsPanel: stats display reflects state', () => {
       </GameProvider>
     );
     expect(screen.getByTestId('settings-stats-intermediate').textContent).toContain('4 games');
-    expect(screen.getByTestId('settings-stats-intermediate').textContent).toContain('3 wins');
-    expect(screen.getByTestId('settings-stats-intermediate').textContent).toContain('6:4 points');
+    fireEvent.click(screen.getByTestId('settings-reset-stats'));
+    fireEvent.click(screen.getByTestId('reset-stats-confirm-button'));
+    expect(screen.queryByTestId('reset-stats-dialog')).toBeNull();
+    expect(screen.getByTestId('settings-stats-intermediate').textContent).toContain('No games yet');
+  });
+
+  it('cancelling the reset dialog closes it without dispatching', () => {
+    const initial = {
+      ...initialGameState(),
+      stats: {
+        ...initialGameState().stats,
+        intermediate: { gamesPlayed: 4, gamesWon: 3, pointsForHuman: 6, pointsForAI: 4 },
+      },
+    };
+    render(
+      <GameProvider rng={seededRng(1)} storage={new MemoryStorage()} initialState={initial}>
+        <SettingsPanel open onClose={() => {}} />
+      </GameProvider>
+    );
+    fireEvent.click(screen.getByTestId('settings-reset-stats'));
+    fireEvent.click(screen.getByTestId('reset-stats-cancel-button'));
+    expect(screen.queryByTestId('reset-stats-dialog')).toBeNull();
+    expect(screen.getByTestId('settings-stats-intermediate').textContent).toContain('4 games');
+  });
+});
+
+describe('SettingsPanel: stats display reflects state', () => {
+  it('shows non-zero counters and win-rate in the new format', () => {
+    const initial = {
+      ...initialGameState(),
+      stats: {
+        ...initialGameState().stats,
+        intermediate: { gamesPlayed: 4, gamesWon: 3, pointsForHuman: 6, pointsForAI: 4 },
+      },
+    };
+    render(
+      <GameProvider rng={seededRng(1)} storage={new MemoryStorage()} initialState={initial}>
+        <SettingsPanel open onClose={() => {}} />
+      </GameProvider>
+    );
+    const text = screen.getByTestId('settings-stats-intermediate').textContent ?? '';
+    expect(text).toContain('4 games');
+    expect(text).toContain('75% wins');
+    expect(text).toContain('6-4 points');
+  });
+
+  it('shows "No games yet" when gamesPlayed is zero', () => {
+    renderPanel(true, () => {});
+    const text = screen.getByTestId('settings-stats-beginner').textContent ?? '';
+    expect(text).toContain('No games yet');
+    expect(text).not.toContain('% wins');
+  });
+
+  it('renders the percent-wins format when gamesPlayed > 0', () => {
+    const initial = {
+      ...initialGameState(),
+      stats: {
+        ...initialGameState().stats,
+        expert: { gamesPlayed: 3, gamesWon: 1, pointsForHuman: 2, pointsForAI: 5 },
+      },
+    };
+    render(
+      <GameProvider rng={seededRng(1)} storage={new MemoryStorage()} initialState={initial}>
+        <SettingsPanel open onClose={() => {}} />
+      </GameProvider>
+    );
+    const text = screen.getByTestId('settings-stats-expert').textContent ?? '';
+    expect(text).toMatch(/\d+% wins/);
+  });
+});
+
+describe('SettingsPanel: help text and accessibility wiring', () => {
+  it('renders doubling-cube help text and aria-describedby', () => {
+    renderPanel(true, () => {});
+    const help = screen.getByTestId('settings-cube-enabled-help');
+    expect(help).toBeInTheDocument();
+    expect(help.id).toBe('cube-enabled-help');
+    expect(help.textContent).toMatch(/double the stakes mid-game/i);
+    const cb = screen.getByTestId('settings-cube-enabled');
+    expect(cb.getAttribute('aria-describedby')).toBe('cube-enabled-help');
+  });
+
+  it('renders sound help text and aria-describedby', () => {
+    renderPanel(true, () => {});
+    const help = screen.getByTestId('settings-sound-help');
+    expect(help.id).toBe('sound-help');
+    expect(help.textContent).toMatch(/Plays dice rolls/i);
+    const cb = screen.getByTestId('settings-sound');
+    expect(cb.getAttribute('aria-describedby')).toBe('sound-help');
+  });
+
+  it('renames the sound row label to "Sound effects"', () => {
+    renderPanel(true, () => {});
+    expect(screen.getByText('Sound effects')).toBeInTheDocument();
+  });
+
+  it('does NOT render the match-length disabled hint when match is at 0-0', () => {
+    renderPanel(true, () => {});
+    expect(screen.queryByTestId('settings-match-length-help')).toBeNull();
+    const sel = screen.getByTestId('settings-match-length');
+    expect(sel.getAttribute('aria-describedby')).toBeNull();
+  });
+
+  it('renders the match-length disabled hint when a match is in progress', () => {
+    const base = initialGameState();
+    const initial = {
+      ...base,
+      match: { ...base.match, score: { white: 1, black: 0 } },
+    };
+    render(
+      <GameProvider rng={seededRng(1)} storage={new MemoryStorage()} initialState={initial}>
+        <SettingsPanel open onClose={() => {}} />
+      </GameProvider>
+    );
+    const help = screen.getByTestId('settings-match-length-help');
+    expect(help.id).toBe('match-length-help');
+    expect(help.textContent).toMatch(/Match length is locked/i);
+    const sel = screen.getByTestId('settings-match-length');
+    expect(sel.getAttribute('aria-describedby')).toBe('match-length-help');
+    expect((sel as HTMLSelectElement).disabled).toBe(true);
+  });
+
+  it('dialog uses aria-labelledby pointing at the settings title h2', () => {
+    renderPanel(true, () => {});
+    const panel = screen.getByTestId('settings-panel');
+    expect(panel.getAttribute('aria-labelledby')).toBe('settings-title');
+    expect(panel.getAttribute('aria-label')).toBeNull();
+    const h2 = panel.querySelector('#settings-title');
+    expect(h2).not.toBeNull();
+    expect(h2?.textContent).toBe('Settings');
   });
 });

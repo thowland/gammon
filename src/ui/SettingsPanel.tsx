@@ -1,10 +1,11 @@
-import { useEffect, useRef, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { ALL_STRATEGY_IDS } from '../ai';
 import type { AIStrategyId } from '../ai/strategy';
 import { ALL_THEME_IDS, type Theme } from '../state/settings';
 import { THEME_LABELS } from '../themes';
 import { useGameDispatch, useGameState } from './GameProvider';
 import { useFocusTrap } from './useFocusTrap';
+import { ResetStatsDialog } from './ResetStatsDialog';
 
 /** Match-length options matching the Sprint 7 selector. */
 const MATCH_LENGTH_OPTIONS: readonly number[] = [1, 3, 5, 7, 9, 11];
@@ -58,6 +59,7 @@ export function SettingsPanel({
   const state = useGameState();
   const dispatch = useGameDispatch();
   const dialogRef = useRef<HTMLDivElement>(null);
+  const [resetDialogOpen, setResetDialogOpen] = useState<boolean>(false);
 
   useEffect(() => {
     if (!open) return;
@@ -105,12 +107,12 @@ export function SettingsPanel({
         ref={dialogRef}
         className="settings-panel"
         role="dialog"
-        aria-label="Settings"
+        aria-labelledby="settings-title"
         aria-modal="true"
         data-testid="settings-panel"
       >
         <div className="settings-header">
-          <h2>Settings</h2>
+          <h2 id="settings-title">Settings</h2>
           <button
             type="button"
             onClick={onClose}
@@ -148,6 +150,7 @@ export function SettingsPanel({
               type="checkbox"
               data-testid="settings-cube-enabled"
               checked={state.settings.cubeEnabled}
+              aria-describedby="cube-enabled-help"
               onChange={(e) =>
                 dispatch({
                   type: 'SetSetting',
@@ -157,12 +160,20 @@ export function SettingsPanel({
               }
             />
           </label>
+          <p
+            id="cube-enabled-help"
+            className="settings-row-help"
+            data-testid="settings-cube-enabled-help"
+          >
+            Optional: lets either player double the stakes mid-game. Increases match complexity.
+          </p>
           <label className="settings-row">
             <span>Match length</span>
             <select
               data-testid="settings-match-length"
               value={state.match.target}
               disabled={matchTargetDisabled}
+              aria-describedby={matchTargetDisabled ? 'match-length-help' : undefined}
               onChange={(e) => dispatch({ type: 'SetMatchTarget', target: Number(e.target.value) })}
             >
               {MATCH_LENGTH_OPTIONS.map((n) => (
@@ -172,10 +183,39 @@ export function SettingsPanel({
               ))}
             </select>
           </label>
+          {matchTargetDisabled ? (
+            <p
+              id="match-length-help"
+              className="settings-row-help"
+              data-testid="settings-match-length-help"
+            >
+              Match length is locked once a match is in progress. Start a new match to change it.
+            </p>
+          ) : null}
         </section>
 
         <section className="settings-section" id="settings-display">
           <h3>Display</h3>
+          <label className="settings-row">
+            <span>Theme</span>
+            <select
+              data-testid="settings-theme"
+              value={state.settings.theme}
+              onChange={(e) =>
+                dispatch({
+                  type: 'SetSetting',
+                  key: 'theme',
+                  value: e.target.value as Theme,
+                })
+              }
+            >
+              {ALL_THEME_IDS.map((id) => (
+                <option key={id} value={id}>
+                  {THEME_LABELS[id]}
+                </option>
+              ))}
+            </select>
+          </label>
           <label className="settings-row">
             <span>Show pip count</span>
             <input
@@ -207,11 +247,12 @@ export function SettingsPanel({
             />
           </label>
           <label className="settings-row">
-            <span>Sound enabled</span>
+            <span>Sound effects</span>
             <input
               type="checkbox"
               data-testid="settings-sound"
               checked={state.settings.soundEnabled}
+              aria-describedby="sound-help"
               onChange={(e) =>
                 dispatch({
                   type: 'SetSetting',
@@ -221,37 +262,31 @@ export function SettingsPanel({
               }
             />
           </label>
-          <label className="settings-row">
-            <span>Theme</span>
-            <select
-              data-testid="settings-theme"
-              value={state.settings.theme}
-              onChange={(e) =>
-                dispatch({
-                  type: 'SetSetting',
-                  key: 'theme',
-                  value: e.target.value as Theme,
-                })
-              }
-            >
-              {ALL_THEME_IDS.map((id) => (
-                <option key={id} value={id}>
-                  {THEME_LABELS[id]}
-                </option>
-              ))}
-            </select>
-          </label>
+          <p id="sound-help" className="settings-row-help" data-testid="settings-sound-help">
+            Plays dice rolls, checker clicks, hits, and game-end fanfares.
+          </p>
         </section>
 
         <section className="settings-section" id="settings-stats">
           <h3>Stats</h3>
-          <ul className="settings-stats-list" data-testid="settings-stats-list">
+          <ul className="settings-stats-list settings-stats-grid" data-testid="settings-stats-list">
             {ALL_STRATEGY_IDS.map((id) => {
               const s = state.stats[id];
+              const hasGames = s.gamesPlayed > 0;
+              const winRate = hasGames ? Math.round((100 * s.gamesWon) / s.gamesPlayed) : 0;
               return (
-                <li key={id} data-testid={`settings-stats-${id}`}>
-                  <strong>{capitalise(id)}:</strong> {s.gamesPlayed} games, {s.gamesWon} wins,{' '}
-                  {s.pointsForHuman}:{s.pointsForAI} points
+                <li key={id} className="settings-stats-row" data-testid={`settings-stats-${id}`}>
+                  <span className="settings-stats-label">{capitalise(id)}</span>
+                  {hasGames ? (
+                    <span className="settings-stats-cluster">
+                      {s.gamesPlayed} games · {winRate}% wins · {s.pointsForHuman}-{s.pointsForAI}{' '}
+                      points
+                    </span>
+                  ) : (
+                    <span className="settings-stats-cluster settings-stats-empty">
+                      No games yet
+                    </span>
+                  )}
                 </li>
               );
             })}
@@ -259,12 +294,20 @@ export function SettingsPanel({
           <button
             type="button"
             data-testid="settings-reset-stats"
-            onClick={() => dispatch({ type: 'ResetStats' })}
+            onClick={() => setResetDialogOpen(true)}
           >
             Reset Stats
           </button>
         </section>
       </div>
+      <ResetStatsDialog
+        open={resetDialogOpen}
+        onConfirm={() => {
+          dispatch({ type: 'ResetStats' });
+          setResetDialogOpen(false);
+        }}
+        onCancel={() => setResetDialogOpen(false)}
+      />
     </div>
   );
 }

@@ -36,7 +36,7 @@ export interface Settings {
   readonly pipCountVisible: boolean;
   /** True iff the move log side panel is shown. */
   readonly moveLogVisible: boolean;
-  /** True iff sound effects are enabled (Phase 2 will wire actual playback). */
+  /** True iff sound effects are enabled. Wired in ADR-0022; mute is the default. */
   readonly soundEnabled: boolean;
   /**
    * True iff the doubling cube is in play. Off by default so novice

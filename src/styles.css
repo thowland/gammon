@@ -151,6 +151,18 @@
     'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', 'Hoefler Text', Palatino, Georgia, serif;
   --gammon-font-sans:
     -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  /* Destructive-action accent — used by the SettingsPanel "Reset Stats"
+     confirm button. Distinct from the warm gold so the irreversible
+     action reads as warning-coloured against the modal surface. */
+  --gammon-destructive: #a8442a;
+
+  /* Text colour for content painted directly on the dark frame. The
+     theme-supplied `--gammon-checker-black-label` is the "readable on
+     dark surface" label colour in every palette (cream in traditional,
+     white in high-contrast, cool grey in dark, off-white in modern),
+     so we alias it for legibility on the Settings modal background. */
+  --gammon-text-on-frame: var(--gammon-checker-black-label, #f0e6d2);
 }
 
 * {
@@ -858,6 +870,7 @@ button:disabled {
 .settings-panel-backdrop,
 .rules-help-backdrop,
 .resign-dialog-backdrop,
+.reset-stats-dialog-backdrop,
 .move-log-dialog-backdrop {
   position: fixed;
   inset: 0;
@@ -871,12 +884,13 @@ button:disabled {
 .settings-panel,
 .rules-help,
 .resign-dialog,
+.reset-stats-dialog,
 .move-log-dialog {
-  background: linear-gradient(180deg, #2a1d10, #1a1208);
+  background: linear-gradient(180deg, var(--gammon-frame-light), var(--gammon-frame-dark));
   border: 1px solid rgba(216, 197, 160, 0.35);
   border-radius: 8px;
   padding: 16px 20px;
-  color: #f0e6d2;
+  color: var(--gammon-text-on-frame);
   max-width: 600px;
   max-height: 80vh;
   overflow-y: auto;
@@ -888,7 +902,7 @@ button:disabled {
   font-family: var(--gammon-font-serif);
   font-size: 20px;
   margin-bottom: 12px;
-  color: #f4d35e;
+  color: var(--gammon-accent-selection);
 }
 
 .settings-section h3,
@@ -897,15 +911,42 @@ button:disabled {
   font-size: 16px;
   margin-top: 12px;
   margin-bottom: 6px;
-  color: #d8c5a0;
+  color: var(--gammon-text-on-frame);
 }
 
 .settings-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 4px 0;
+  padding: 8px 0;
   gap: 12px;
+  min-height: 44px;
+}
+
+.settings-row-help {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: rgba(240, 230, 210, 0.75);
+  line-height: 1.4;
+}
+
+.settings-panel .settings-section {
+  padding-block: 12px;
+}
+
+.settings-panel .settings-section:not(:first-of-type) {
+  border-top: 1px solid rgba(216, 197, 160, 0.15);
+}
+
+.settings-panel .settings-section h3 {
+  margin-bottom: 10px;
+}
+
+.settings-panel input[type='checkbox'] {
+  accent-color: var(--gammon-accent-selection);
+  width: 20px;
+  height: 20px;
+  cursor: pointer;
 }
 
 .settings-readonly {
@@ -929,6 +970,33 @@ button:disabled {
   padding: 4px 0;
 }
 
+.settings-stats-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.settings-stats-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) 2fr;
+  align-items: baseline;
+  gap: 12px;
+  padding: 6px 0;
+}
+
+.settings-stats-label {
+  font-weight: 600;
+}
+
+.settings-stats-cluster {
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-stats-empty {
+  font-style: italic;
+  color: rgba(240, 230, 210, 0.55);
+}
+
 .settings-header,
 .rules-help-header {
   display: flex;
@@ -940,6 +1008,7 @@ button:disabled {
 .settings-panel button,
 .rules-help button,
 .resign-dialog button,
+.reset-stats-dialog button,
 .move-log-dialog button {
   background: linear-gradient(180deg, #d4af75, #a07a3e);
   color: #1a1208;
@@ -950,7 +1019,19 @@ button:disabled {
   font-weight: 500;
 }
 
-.resign-dialog-actions {
+/* Specificity match for `.resign-dialog button` / `.reset-stats-dialog
+   button` (both 0,2,0) — source order tiebreak puts this last, so the
+   destructive styling wins without `!important`. */
+.resign-dialog .settings-panel-destructive-button,
+.reset-stats-dialog .settings-panel-destructive-button,
+.move-log-dialog .settings-panel-destructive-button {
+  background: var(--gammon-destructive);
+  color: #fff;
+  border-color: rgba(0, 0, 0, 0.4);
+}
+
+.resign-dialog-actions,
+.reset-stats-dialog-actions {
   display: flex;
   gap: 8px;
   margin-top: 12px;
