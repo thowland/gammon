@@ -221,10 +221,6 @@ export function SettingsPanel({
               }
             />
           </label>
-          <p className="settings-note" data-testid="settings-sound-note">
-            Placeholder synthesised clips; replace files in `public/sounds/` to customise. See
-            ADR-0022.
-          </p>
           <label className="settings-row">
             <span>Theme</span>
             <select
