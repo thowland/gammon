@@ -42,7 +42,7 @@ interface SeedOpts {
   d2?: 1 | 2 | 3 | 4 | 5 | 6;
   side?: 'white' | 'black';
   humanSide?: 'white' | 'black';
-  aiDifficulty?: 'beginner' | 'intermediate' | 'expert';
+  aiDifficulty?: 'beginner' | 'intermediate' | 'expert' | 'expert-plus';
   points?: PointShape[];
   bar?: { white: number; black: number };
   off?: { white: number; black: number };
@@ -83,6 +83,7 @@ async function seedState(page: Page, opts: SeedOpts = {}): Promise<void> {
       beginner: { gamesPlayed: 0, gamesWon: 0, pointsForHuman: 0, pointsForAI: 0 },
       intermediate: { gamesPlayed: 0, gamesWon: 0, pointsForHuman: 0, pointsForAI: 0 },
       expert: { gamesPlayed: 0, gamesWon: 0, pointsForHuman: 0, pointsForAI: 0 },
+      'expert-plus': { gamesPlayed: 0, gamesWon: 0, pointsForHuman: 0, pointsForAI: 0 },
     },
     moveLog: [],
     previousDice: null,

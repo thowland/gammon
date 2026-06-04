@@ -174,8 +174,16 @@ export function Controls({
           }
         >
           {ALL_STRATEGY_IDS.map((id) => (
-            <option key={id} value={id}>
-              {capitalise(id)}
+            <option
+              key={id}
+              value={id}
+              title={
+                id === 'expert-plus'
+                  ? 'Looks ahead to your reply. Slow turns, very strong.'
+                  : undefined
+              }
+            >
+              {difficultyLabel(id)}
             </option>
           ))}
         </select>
@@ -206,6 +214,11 @@ export function Controls({
 
 function capitalise(s: string): string {
   return s.length === 0 ? s : s[0]!.toUpperCase() + s.slice(1);
+}
+
+function difficultyLabel(id: AIStrategyId): string {
+  if (id === 'expert-plus') return 'Expert+';
+  return capitalise(id);
 }
 
 // Re-export `useState` so tree-shakers don't drop it (the surface is

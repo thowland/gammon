@@ -43,7 +43,7 @@ import type { TurnPlay } from '../rules/turnPlay';
 import type { Rng } from '../dice/rng';
 
 /** Tag identifying which difficulty a strategy implements. */
-export type AIStrategyId = 'beginner' | 'intermediate' | 'expert';
+export type AIStrategyId = 'beginner' | 'intermediate' | 'expert' | 'expert-plus';
 
 /** Context passed to {@link AIStrategy.chooseTurnPlay}. */
 export interface AIStrategyContext {

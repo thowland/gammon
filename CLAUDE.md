@@ -13,7 +13,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Settings-panel polish: destructive Reset Stats confirmation dialog, helper text under the cube and match-length rows, theme-aware modal (previously walnut regardless of active theme), 44px-min row heights, win-rate stats display, full ARIA wiring.
 - Jacoby rule: closed as N/A (ADR-0024) — would land alongside a future money-play mode.
 
-PRD Appendix B documents the deviations and expansions. Phase 3 (lookahead Expert+, full screen-reader support, money-play, stats dashboard, optional cross-device sync) is undecided.
+PRD Appendix B documents the deviations and expansions.
+
+**Phase 3 in progress.** First slice landed 2026-06-04: `ExpertPlusStrategy`, a 2-ply expectimax AI tier with a richer evaluator (containment, builders, Keith effective pip count, closeout proximity) and a tuneable-constants module at `src/ai/expertPlusConfig.ts`. Wins ~65% head-to-head vs. Expert over 40 seeded games; turn latency 30–50 ms (budget 1000 ms). See ADR-0025, sprint spec at `docs/sprint-12-expert-plus.md`, and PRD Appendix C for Phase 3 progress. Remaining Phase 3 items (full screen-reader support, money-play, stats dashboard, optional cross-device sync) are undecided.
 
 ## What this project is
 

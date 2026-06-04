@@ -15,6 +15,7 @@ import { describe, it, expect } from 'vitest';
 import {
   ALL_STRATEGY_IDS,
   beginnerStrategy,
+  expertPlusStrategy,
   expertStrategy,
   intermediateStrategy,
   strategyById,
@@ -28,7 +29,12 @@ import type { Dice, DieValue } from '../../src/dice/dice';
 import type { Rng } from '../../src/dice/rng';
 import type { AIStrategy } from '../../src/ai';
 
-const ALL_STRATEGIES: AIStrategy[] = [beginnerStrategy, intermediateStrategy, expertStrategy];
+const ALL_STRATEGIES: AIStrategy[] = [
+  beginnerStrategy,
+  intermediateStrategy,
+  expertStrategy,
+  expertPlusStrategy,
+];
 
 function rollAll36(): Dice[] {
   const out: Dice[] = [];
@@ -85,14 +91,15 @@ describe('strategy: determinism under a seeded RNG', () => {
 });
 
 describe('strategy: ALL_STRATEGY_IDS / strategyById', () => {
-  it('exposes the three difficulty ids', () => {
-    expect(ALL_STRATEGY_IDS).toEqual(['beginner', 'intermediate', 'expert']);
+  it('exposes the four difficulty ids', () => {
+    expect(ALL_STRATEGY_IDS).toEqual(['beginner', 'intermediate', 'expert', 'expert-plus']);
   });
 
   it('strategyById returns the correct singleton', () => {
     expect(strategyById('beginner')).toBe(beginnerStrategy);
     expect(strategyById('intermediate')).toBe(intermediateStrategy);
     expect(strategyById('expert')).toBe(expertStrategy);
+    expect(strategyById('expert-plus')).toBe(expertPlusStrategy);
   });
 });
 

@@ -354,6 +354,164 @@ export function blotExposure(board: Board, side: Side): number {
 }
 
 // ============================================================
+// Sprint 12 primitives — used by `EXPERT_PLUS_WEIGHTS`
+// ============================================================
+
+/**
+ * Containment: reward for trapping opponent back-checkers behind `side`'s
+ * longest prime. The metric is `(# opp checkers behind the furthest-back
+ * point of side's longest prime) × primeLength(side)`. "Behind" is in the
+ * opponent's direction of travel: opp must still pass that point to escape.
+ *
+ * Returns 0 when `side` has no prime (length < 2) — a single point is not
+ * a containment structure.
+ */
+export function containment(board: Board, side: Side): number {
+  const len = primeLength(board, side);
+  if (len < 2) return 0;
+  // Find the furthest-back endpoint of the LONGEST run held by `side`.
+  // "Furthest-back" from `side`'s POV is the point opp must still pass
+  // through — for white that's the highest index in the run; for black,
+  // the lowest. Opp behind means opp on the side of that point that
+  // hasn't yet reached it in opp's direction of travel.
+  let bestLen = 0;
+  let bestEnd: PointIndex | 0 = 0;
+  let run = 0;
+  let runStart: PointIndex | 0 = 0;
+  for (let i = 1; i <= 24; i++) {
+    const p = board.points[i];
+    if (p && p.side === side && p.count >= 2) {
+      if (run === 0) runStart = i as PointIndex;
+      run++;
+      if (run > bestLen) {
+        bestLen = run;
+        // The endpoint opp must still cross. White moves high→low so
+        // opp (black) moves low→high; the "trap" point is the HIGH end
+        // of the run for white, LOW end for black.
+        bestEnd = side === 'white' ? (i as PointIndex) : runStart;
+      }
+    } else {
+      run = 0;
+    }
+  }
+  if (bestEnd === 0) return 0;
+
+  const opp: Side = side === 'white' ? 'black' : 'white';
+  // Opp is "behind" the prime endpoint = opp still has to pass through it.
+  // White's prime traps black checkers with index < bestEnd (black moves
+  // 1 -> 24, so a black checker at point < bestEnd hasn't crossed it).
+  // Black's prime traps white checkers with index > bestEnd (white moves
+  // 24 -> 1, so a white checker at point > bestEnd hasn't crossed it).
+  let trapped = 0;
+  for (let i = 1; i <= 24; i++) {
+    const p = board.points[i];
+    if (!p || p.side !== opp || p.count === 0) continue;
+    if (side === 'white' && i < bestEnd) trapped += p.count;
+    else if (side === 'black' && i > bestEnd) trapped += p.count;
+  }
+  return trapped * bestLen;
+}
+
+/**
+ * Builders: count of `side`'s loose checkers (those anywhere on the board)
+ * that lie within direct-die reach (1..6 pips, in `side`'s direction of
+ * travel) of an unmade home-board point — i.e. a home-board point that
+ * holds ≤ 1 of `side`'s checkers and is not blocked by ≥ 2 opposing
+ * checkers. Higher counts indicate the position threatens to make new
+ * inner points next turn.
+ *
+ * Approximation: we count the multiplicity (each builder counts once per
+ * reachable open point it can build), which is the standard "builder
+ * pressure" metric. Two builders at distance 3 from two different open
+ * points contribute 4, not 2 — they both can land on either point.
+ */
+export function builders(board: Board, side: Side): number {
+  const opp: Side = side === 'white' ? 'black' : 'white';
+  const [lo, hi] = side === 'white' ? [1, 6] : [19, 24];
+  // dir is "from builder's index toward the target": white moves high→low,
+  // so builder at i, target at t requires i > t; black is i < t.
+  let total = 0;
+  for (let t = lo; t <= hi; t++) {
+    const target = board.points[t];
+    // Target is unmade if our count <= 1, AND not blocked by opp >= 2.
+    const ownCount = target && target.side === side ? target.count : 0;
+    const oppCount = target && target.side === opp ? target.count : 0;
+    if (ownCount >= 2) continue; // already made
+    if (oppCount >= 2) continue; // blocked
+    for (let i = 1; i <= 24; i++) {
+      if (i === t) continue;
+      const p = board.points[i];
+      if (!p || p.side !== side || p.count === 0) continue;
+      const dist = side === 'white' ? i - t : t - i;
+      if (dist >= 1 && dist <= 6) total += p.count;
+    }
+  }
+  return total;
+}
+
+/**
+ * Effective pip count — the Keith count variant.
+ *
+ * Standard {@link pipCount} understates bear-off cost because checkers
+ * stacked on the 1-point or 2-point are "wasted pips" — a roll that could
+ * carry them further is squandered. The Keith approximation adds:
+ *
+ *   - +2 per excess checker on the 1-point (above the first one)
+ *   - +1 per excess checker on the 2-point (above the first two)
+ *
+ * Conservative variant (no other Keith adjustments) — chosen to keep the
+ * formula deterministic and side-effect-free. Documented as the Keith
+ * approximation in Sprint 12 §3.2.
+ */
+export function effectivePipCount(board: Board, side: Side): number {
+  let total = pipCount(board, side);
+  // 1-point and 2-point in side's home board.
+  const onePoint: PointIndex = side === 'white' ? 1 : 24;
+  const twoPoint: PointIndex = side === 'white' ? 2 : 23;
+  const onP = board.points[onePoint];
+  const twP = board.points[twoPoint];
+  const onCount = onP && onP.side === side ? onP.count : 0;
+  const twCount = twP && twP.side === side ? twP.count : 0;
+  total += 2 * Math.max(0, onCount - 1);
+  total += 1 * Math.max(0, twCount - 2);
+  return total;
+}
+
+/**
+ * Closeout proximity: `homeBoardPoints(side) + 0.5 × (# unmade home-board
+ * points reachable by a direct die from some builder of side)`, capped at
+ * 6 (a full closeout).
+ *
+ * "Reachable by a direct die" = at distance 1..6 in side's direction of
+ * travel from some side-owned checker.
+ */
+export function closeoutProximity(board: Board, side: Side): number {
+  const made = homeBoardPoints(board, side);
+  const opp: Side = side === 'white' ? 'black' : 'white';
+  const [lo, hi] = side === 'white' ? [1, 6] : [19, 24];
+  let reachableUnmade = 0;
+  for (let t = lo; t <= hi; t++) {
+    const target = board.points[t];
+    const ownCount = target && target.side === side ? target.count : 0;
+    const oppCount = target && target.side === opp ? target.count : 0;
+    if (ownCount >= 2) continue;
+    if (oppCount >= 2) continue;
+    // Is there a side-owned checker within 1..6 pips in side's direction?
+    let found = false;
+    for (let i = 1; i <= 24 && !found; i++) {
+      if (i === t) continue;
+      const p = board.points[i];
+      if (!p || p.side !== side || p.count === 0) continue;
+      const dist = side === 'white' ? i - t : t - i;
+      if (dist >= 1 && dist <= 6) found = true;
+    }
+    if (found) reachableUnmade++;
+  }
+  const raw = made + 0.5 * reachableUnmade;
+  return raw > 6 ? 6 : raw;
+}
+
+// ============================================================
 // Composite evaluation
 // ============================================================
 
@@ -387,6 +545,14 @@ export interface EvaluationWeights {
   readonly keyPoints: number;
   /** Penalty per checker still on the deepest back point. 0 disables. */
   readonly backCheckers: number;
+  /** Sprint 12: reward for containing opponent checkers behind a prime. */
+  readonly containment?: number;
+  /** Sprint 12: reward for builders within reach of open inner-board points. */
+  readonly builders?: number;
+  /** Sprint 12: Keith-count variant used in race mode when set (overrides `pip`). */
+  readonly effectivePipCount?: number;
+  /** Sprint 12: reward for proximity to a home-board closeout. */
+  readonly closeoutProximity?: number;
 }
 
 /**
@@ -463,6 +629,13 @@ export function evaluatePosition(
 
   if (racePosition(board)) {
     // Pure race: pip-count differential. Negative because pip is a debt.
+    // If the caller supplied an `effectivePipCount` weight, use the Keith
+    // variant instead — Sprint 12.
+    if (weights.effectivePipCount) {
+      return (
+        weights.effectivePipCount * (effectivePipCount(board, side) - effectivePipCount(board, opp))
+      );
+    }
     return weights.pip * (pipCount(board, side) - pipCount(board, opp));
   }
 
@@ -485,6 +658,20 @@ export function evaluatePosition(
   score += weights.keyPoints * (keyPoints(board, side) - keyPoints(board, opp));
   // back-checker differential (backCheckers weight is negative)
   score += weights.backCheckers * (backCheckers(board, side) - backCheckers(board, opp));
+
+  // Sprint 12 optional terms — skip the work entirely when the weight is
+  // absent or zero (these are non-trivial to compute and the hot path
+  // for non-expert-plus strategies must not pay the cost).
+  if (weights.containment) {
+    score += weights.containment * (containment(board, side) - containment(board, opp));
+  }
+  if (weights.builders) {
+    score += weights.builders * (builders(board, side) - builders(board, opp));
+  }
+  if (weights.closeoutProximity) {
+    score +=
+      weights.closeoutProximity * (closeoutProximity(board, side) - closeoutProximity(board, opp));
+  }
 
   return score;
 }

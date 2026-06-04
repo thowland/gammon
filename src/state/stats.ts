@@ -37,6 +37,7 @@ export function emptyStats(): Stats {
     beginner: zeroBucket(),
     intermediate: zeroBucket(),
     expert: zeroBucket(),
+    'expert-plus': zeroBucket(),
   };
 }
 
@@ -82,7 +83,7 @@ export function applyGameResultToStats(
 export function isStats(v: unknown): v is Stats {
   if (typeof v !== 'object' || v === null) return false;
   const o = v as Record<string, unknown>;
-  for (const k of ['beginner', 'intermediate', 'expert'] as const) {
+  for (const k of ['beginner', 'intermediate', 'expert', 'expert-plus'] as const) {
     if (!isBucket(o[k])) return false;
   }
   return true;

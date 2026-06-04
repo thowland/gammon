@@ -4,6 +4,7 @@ Running index of architectural decisions. Newest entries at the top.
 
 | Date       | ID                                                                    | Title                                                                                            | Status   |
 | ---------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | -------- |
+| 2026-06-04 | [ADR-0025](./0025-expert-plus.md)                                     | `expert-plus` — 2-ply expectimax lookahead AI tier; richer evaluator; tuneable config module     | Accepted |
 | 2026-05-29 | [ADR-0024](./0024-jacoby-na-under-match-model.md)                     | Jacoby rule — N/A under current match-only model; close PRD §3.10 / §6 line item                 | Accepted |
 | 2026-05-29 | [ADR-0023](./0023-theme-system.md)                                    | Theme system — 4 palettes (Classic / High contrast / Modern / Dark), CSS-variable-driven         | Accepted |
 | 2026-05-26 | [ADR-0022](./0022-sound-effects.md)                                   | Sound effects — Web Audio engine, synthesised placeholder WAV clips, pure trigger logic          | Accepted |

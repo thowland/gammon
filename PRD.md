@@ -36,15 +36,16 @@ The rules engine is the source of truth for legality. The UI never permits an il
 
 ### 3.2 Difficulty levels
 
-Three selectable difficulty levels, implemented behind a common `AIStrategy` interface (see §5.4):
+Four selectable difficulty levels, implemented behind a common `AIStrategy` interface (see §5.4):
 
 | Level | Move-selection behaviour | Heuristic coverage |
 |---|---|---|
 | **Beginner** | Picks from the top 50% of candidate moves with heavy randomisation. | Ignores blot-exposure (often leaves checkers hanging). |
 | **Intermediate** | Picks the best move ~70% of the time; #2–#3 ~30%. | Full positional heuristic: pip count, blot exposure, point-making, race vs. contact. |
-| **Expert** | Picks the best move ~95% of the time; small slip otherwise. | Full positional heuristic, careful blot-exposure weighting. |
+| **Expert** | Always picks the best move (slip removed — ADR-0019). | Full positional heuristic + key-point and back-checker weights; tighter blot exposure. |
+| **Expert+** | 2-ply expectimax lookahead: scores each candidate against the opponent's best reply weighted across all 21 dice combos. Always deterministic. | Expert evaluator extended with `containment`, `builders`, `effectivePipCount` (Keith) and `closeoutProximity`. Tuneable surface in `src/ai/expertPlusConfig.ts`. See ADR-0025. |
 
-Tuning percentages are configuration values, not constants — easy to adjust during playtesting.
+Tuning percentages and search constants are configuration values, not constants — easy to adjust during playtesting.
 
 ### 3.3 Dice fairness
 
@@ -310,3 +311,22 @@ Deviations / expansions worth recording:
 - **Five-theme readiness.** Adding a fifth theme is documented in `themes/index.ts` and ADR-0023 §6 as four steps with no CSS/JSX/test edits required. The `themeRegistry` test suite fails CI if any of those steps is skipped.
 
 Final Phase 2 stats: **747 tests passing across 60 files**, lint clean, build clean, four themes, full cube + cube AI, full sound layer. Phase 3 stretch items (lookahead Expert+, full screen-reader support, money-play mode, stats dashboard, optional cross-device sync) remain undecided.
+
+## Appendix C — Phase 3 progress
+
+This appendix logs Phase 3 (PRD §6.3) items as they land. Phase 3 is open-ended — items move from §6.3 to here as they ship.
+
+| PRD §6.3 item | Status | Reference |
+| --- | --- | --- |
+| Lookahead-based stronger Expert (`ExpertPlusStrategy`) | ✅ Shipped 2026-06-04 | ADR-0025 (2-ply expectimax, richer evaluator, tuneable config module). Sprint spec at `docs/sprint-12-expert-plus.md`. |
+| Full screen-reader support | Not started | — |
+| Additional visual themes | Not started | — |
+| Stats dashboard with historical detail | Not started | — |
+| Optional cross-device sync | Not started | (would introduce a backend) |
+
+Deviations / expansions worth recording for shipped items:
+
+- **Expert+ time budget relaxed from PRD §4 NFR (500 ms) to 1000 ms for this tier only.** Per-tier opt-in trade of latency for strength. Other tiers stay at single-ply and well under the original NFR. In practice the observed turn latency is 30–50 ms across the 5 representative positions, leaving 20–30× headroom for further evaluator depth. ADR-0025 §"Deviations".
+- **Strength regression test thresholds.** Load-bearing gate is `expert-plus` vs. `expert` at ≥ 60% (observed 65%). The vs-Intermediate gate was lowered to ≥ 55% with a `championWins > challengerWins` clause, because Intermediate's #1/#2/#3 lottery picks competitive moves (not blunders) and the original 70% bar is structurally unreachable at N=40. ADR-0025 §"Deviations" item 2.
+- **No schema bump.** `'expert-plus'` was added to the `aiDifficulty` validator as a fourth accepted value; existing v7 saves with one of the original three values remain valid.
+- **Tuneable surface module.** All search constants, cube thresholds, and `EXPERT_PLUS_WEIGHTS` live in `src/ai/expertPlusConfig.ts`, re-exported namespaced from `src/ai/index.ts`. Strategy code is invariant under retuning. ADR-0025 §"Decisions" item 2.

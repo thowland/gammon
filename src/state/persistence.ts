@@ -98,7 +98,8 @@ function isPlainGameStateShape(v: unknown): v is GameState {
   if (
     o.aiDifficulty !== 'beginner' &&
     o.aiDifficulty !== 'intermediate' &&
-    o.aiDifficulty !== 'expert'
+    o.aiDifficulty !== 'expert' &&
+    o.aiDifficulty !== 'expert-plus'
   ) {
     return false;
   }

@@ -138,8 +138,16 @@ export function SettingsPanel({
               }
             >
               {ALL_STRATEGY_IDS.map((id) => (
-                <option key={id} value={id}>
-                  {capitalise(id)}
+                <option
+                  key={id}
+                  value={id}
+                  title={
+                    id === 'expert-plus'
+                      ? 'Looks ahead to your reply. Slow turns, very strong.'
+                      : undefined
+                  }
+                >
+                  {difficultyLabel(id)}
                 </option>
               ))}
             </select>
@@ -276,7 +284,7 @@ export function SettingsPanel({
               const winRate = hasGames ? Math.round((100 * s.gamesWon) / s.gamesPlayed) : 0;
               return (
                 <li key={id} className="settings-stats-row" data-testid={`settings-stats-${id}`}>
-                  <span className="settings-stats-label">{capitalise(id)}</span>
+                  <span className="settings-stats-label">{difficultyLabel(id)}</span>
                   {hasGames ? (
                     <span className="settings-stats-cluster">
                       {s.gamesPlayed} games · {winRate}% wins · {s.pointsForHuman}-{s.pointsForAI}{' '}
@@ -314,4 +322,9 @@ export function SettingsPanel({
 
 function capitalise(s: string): string {
   return s.length === 0 ? s : s[0]!.toUpperCase() + s.slice(1);
+}
+
+function difficultyLabel(id: AIStrategyId): string {
+  if (id === 'expert-plus') return 'Expert+';
+  return capitalise(id);
 }

@@ -426,7 +426,8 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
       if (
         action.difficulty !== 'beginner' &&
         action.difficulty !== 'intermediate' &&
-        action.difficulty !== 'expert'
+        action.difficulty !== 'expert' &&
+        action.difficulty !== 'expert-plus'
       ) {
         return state;
       }

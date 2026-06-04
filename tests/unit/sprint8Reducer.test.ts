@@ -58,6 +58,7 @@ describe('Sprint 8 reducer: ResetStats', () => {
         beginner: { gamesPlayed: 5, gamesWon: 3, pointsForHuman: 6, pointsForAI: 4 },
         intermediate: { gamesPlayed: 0, gamesWon: 0, pointsForHuman: 0, pointsForAI: 0 },
         expert: { gamesPlayed: 0, gamesWon: 0, pointsForHuman: 0, pointsForAI: 0 },
+        'expert-plus': { gamesPlayed: 0, gamesWon: 0, pointsForHuman: 0, pointsForAI: 0 },
       },
     };
     const next = reduce(s, { type: 'ResetStats' }, seededRng(1));

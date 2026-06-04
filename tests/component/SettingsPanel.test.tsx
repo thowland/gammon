@@ -123,6 +123,17 @@ describe('SettingsPanel: difficulty and match-length selectors', () => {
     expect(sel.value).toBe('expert');
   });
 
+  it('lists Expert+ option and selecting it dispatches SetAIDifficulty with expert-plus', () => {
+    renderPanel(true, () => {});
+    const sel = screen.getByTestId('settings-ai-difficulty') as HTMLSelectElement;
+    // Expect the option label "Expert+" to be present.
+    const labels = Array.from(sel.options).map((o) => o.label);
+    expect(labels).toContain('Expert+');
+    // Selecting the expert-plus value persists.
+    fireEvent.change(sel, { target: { value: 'expert-plus' } });
+    expect(sel.value).toBe('expert-plus');
+  });
+
   it('match length is enabled at 0-0', () => {
     renderPanel(true, () => {});
     const sel = screen.getByTestId('settings-match-length') as HTMLSelectElement;

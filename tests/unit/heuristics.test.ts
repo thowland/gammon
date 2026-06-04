@@ -20,7 +20,11 @@ import {
   blotExposure,
   blots,
   barPenalty,
+  builders,
+  closeoutProximity,
+  containment,
   cubeWinChance,
+  effectivePipCount,
   evaluatePosition,
   homeBoardPoints,
   keyPoints,
@@ -31,6 +35,7 @@ import {
   DEFAULT_WEIGHTS,
   EXPERT_WEIGHTS,
 } from '../../src/ai/heuristics';
+import { EXPERT_PLUS_WEIGHTS } from '../../src/ai/expertPlusConfig';
 import {
   type Board,
   type PointIndex,
@@ -362,5 +367,188 @@ describe('cubeWinChance (ADR-0021)', () => {
     const wp = cubeWinChance(b, 'white');
     const bp = cubeWinChance(b, 'black');
     expect(wp + bp).toBeCloseTo(1, 5);
+  });
+});
+
+// ============================================================
+// Sprint 12 — new heuristic primitives
+// ============================================================
+
+describe('heuristics: containment (Sprint 12)', () => {
+  it('returns 0 with no prime', () => {
+    let b = emptyBoard();
+    b = withChecker(b, 'white', 5); // single blot, no prime
+    b = withChecker(b, 'black', 1);
+    expect(containment(b, 'white')).toBe(0);
+  });
+
+  it('a white 4-prime on points 5..8 traps black checkers at points 1..4', () => {
+    let b = emptyBoard();
+    for (const p of [5, 6, 7, 8] as PointIndex[]) {
+      b = withChecker(b, 'white', p);
+      b = withChecker(b, 'white', p);
+    }
+    // Black on point 1 (a back-anchor relative to white's 5..8 prime).
+    // Black moves low→high; to escape past white's prime they must cross
+    // point 8. Black at point 1 hasn't crossed yet → trapped.
+    b = withChecker(b, 'black', 1);
+    b = withChecker(b, 'black', 1);
+    // Black past the prime (e.g. point 10) is NOT counted as trapped.
+    b = withChecker(b, 'black', 10);
+    expect(containment(b, 'white')).toBe(2 * 4); // 2 trapped × 4-prime length
+  });
+
+  it('a black 5-prime on 17..21 traps white checkers above 21', () => {
+    let b = emptyBoard();
+    for (const p of [17, 18, 19, 20, 21] as PointIndex[]) {
+      b = withChecker(b, 'black', p);
+      b = withChecker(b, 'black', p);
+    }
+    // White at 24 (back-anchor for white) — still must cross point 17.
+    b = withChecker(b, 'white', 24);
+    b = withChecker(b, 'white', 24);
+    expect(containment(b, 'black')).toBe(2 * 5);
+  });
+});
+
+describe('heuristics: builders (Sprint 12)', () => {
+  it('starting position has non-zero builders for both sides', () => {
+    const b = initialBoard();
+    // White builders on 8 and 13 can reach open points in 1..6 within
+    // 1..6 pips; standard opening expects > 0.
+    expect(builders(b, 'white')).toBeGreaterThan(0);
+    expect(builders(b, 'black')).toBeGreaterThan(0);
+  });
+
+  it('a single isolated builder at distance 3 from the only open inner point contributes 1', () => {
+    let b = emptyBoard();
+    // White builder on 8, target the white 5-point (open). Note: a
+    // checker on point 6 would also count as a builder for point 5 at
+    // distance 1, so we avoid placing any other side-owned checker
+    // within 1..6 pips of point 5 EXCEPT the one on point 8.
+    b = withChecker(b, 'white', 8);
+    // Don't place own checkers on points 1..6 or 7..11 (all within
+    // direct-die reach of point 5). Block other home-board points with
+    // OPPONENT checkers so those points are also non-counting targets.
+    for (const p of [1, 2, 3, 4, 6] as PointIndex[]) {
+      b = withChecker(b, 'black', p);
+      b = withChecker(b, 'black', p);
+    }
+    // Now: only point 5 is unmade (and not blocked by opp ≥ 2). Only the
+    // checker on point 8 is within 1..6 pips of point 5 in white's
+    // direction. Expected count = 1.
+    expect(builders(b, 'white')).toBe(1);
+  });
+
+  it('returns 0 when every home-board point is blocked by the opponent', () => {
+    let b = emptyBoard();
+    b = withChecker(b, 'white', 8); // potential builder
+    for (const p of [1, 2, 3, 4, 5, 6] as PointIndex[]) {
+      b = withChecker(b, 'black', p);
+      b = withChecker(b, 'black', p);
+    }
+    expect(builders(b, 'white')).toBe(0);
+  });
+});
+
+describe('heuristics: effectivePipCount (Sprint 12)', () => {
+  it('equals pipCount for the starting position (no wastage)', () => {
+    const b = initialBoard();
+    expect(effectivePipCount(b, 'white')).toBe(pipCount(b, 'white'));
+    expect(effectivePipCount(b, 'black')).toBe(pipCount(b, 'black'));
+  });
+
+  it('adds +2 per excess checker on the 1-point', () => {
+    let b = emptyBoard();
+    // 4 checkers stacked on white's 1-point.
+    for (let i = 0; i < 4; i++) b = withChecker(b, 'white', 1);
+    // pipCount = 4; effective = 4 + 2 × (4 - 1) = 10.
+    expect(pipCount(b, 'white')).toBe(4);
+    expect(effectivePipCount(b, 'white')).toBe(10);
+  });
+
+  it('adds +1 per excess checker on the 2-point (above two)', () => {
+    let b = emptyBoard();
+    for (let i = 0; i < 4; i++) b = withChecker(b, 'white', 2);
+    // pipCount = 8; effective = 8 + 1 × (4 - 2) = 10.
+    expect(pipCount(b, 'white')).toBe(8);
+    expect(effectivePipCount(b, 'white')).toBe(10);
+  });
+
+  it('mirrors correctly for black (24-point = 1-point, 23-point = 2-point)', () => {
+    let b = emptyBoard();
+    for (let i = 0; i < 4; i++) b = withChecker(b, 'black', 24);
+    expect(effectivePipCount(b, 'black')).toBe(4 + 2 * 3);
+  });
+});
+
+describe('heuristics: closeoutProximity (Sprint 12)', () => {
+  it('returns 0 for an opening with no inner points and no builders within reach', () => {
+    const b = emptyBoard();
+    expect(closeoutProximity(b, 'white')).toBe(0);
+  });
+
+  it('returns 6 (capped) for a full closeout', () => {
+    let b = emptyBoard();
+    for (const p of [1, 2, 3, 4, 5, 6] as PointIndex[]) {
+      b = withChecker(b, 'white', p);
+      b = withChecker(b, 'white', p);
+    }
+    expect(closeoutProximity(b, 'white')).toBe(6);
+  });
+
+  it('scales monotonically as home-board points are made', () => {
+    let b = emptyBoard();
+    const v0 = closeoutProximity(b, 'white');
+    b = withChecker(b, 'white', 6);
+    b = withChecker(b, 'white', 6);
+    const v1 = closeoutProximity(b, 'white');
+    b = withChecker(b, 'white', 5);
+    b = withChecker(b, 'white', 5);
+    const v2 = closeoutProximity(b, 'white');
+    expect(v1).toBeGreaterThan(v0);
+    expect(v2).toBeGreaterThan(v1);
+  });
+});
+
+describe('heuristics: evaluatePosition with EXPERT_PLUS_WEIGHTS (Sprint 12)', () => {
+  it('starting position evaluates to 0 (symmetric)', () => {
+    const b = initialBoard();
+    expect(evaluatePosition(b, 'white', EXPERT_PLUS_WEIGHTS)).toBe(0);
+    expect(evaluatePosition(b, 'black', EXPERT_PLUS_WEIGHTS)).toBe(0);
+  });
+
+  it('white-vs-black evaluations are negatives of each other on any board', () => {
+    let b = emptyBoard();
+    b = withChecker(b, 'white', 8);
+    b = withChecker(b, 'white', 8);
+    b = withChecker(b, 'white', 5);
+    b = withChecker(b, 'white', 5);
+    b = withChecker(b, 'black', 17);
+    b = withChecker(b, 'black', 17);
+    b = withChecker(b, 'black', 20);
+    const w = evaluatePosition(b, 'white', EXPERT_PLUS_WEIGHTS);
+    const bl = evaluatePosition(b, 'black', EXPERT_PLUS_WEIGHTS);
+    expect(w + bl).toBeCloseTo(0, 9);
+  });
+
+  it('race mode uses effectivePipCount instead of pip', () => {
+    // Force a race position where the Keith correction matters.
+    // White: 4 stacked on the 1-point → pipCount 4, effective 10.
+    // Black: 4 stacked on the 24-point → pipCount 4, effective 10.
+    let b = emptyBoard();
+    for (let i = 0; i < 4; i++) b = withChecker(b, 'white', 1);
+    for (let i = 0; i < 4; i++) b = withChecker(b, 'black', 24);
+    for (let i = 0; i < 11; i++) b = withChecker(b, 'white', 'bar'); // off
+    // Symmetric => 0 either way. The interesting case is asymmetry:
+    let b2 = emptyBoard();
+    for (let i = 0; i < 4; i++) b2 = withChecker(b2, 'white', 1); // effective 10
+    for (let i = 0; i < 4; i++) b2 = withChecker(b2, 'black', 23); // effective ?
+    // Black: pipCount = 4 × 2 = 8; effective = 8 + 1 × (4 - 2) = 10.
+    expect(racePosition(b2)).toBe(true);
+    expect(evaluatePosition(b2, 'white', EXPERT_PLUS_WEIGHTS)).toBeCloseTo(0, 9);
+    // Confirm we'd diverge from a plain `pip` term if we tried that:
+    const plainPipDiff = pipCount(b2, 'white') - pipCount(b2, 'black');
+    expect(plainPipDiff).toBe(-4); // white owes 4, black owes 8
   });
 });
