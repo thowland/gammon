@@ -6,7 +6,14 @@ For the conceptual overview, read [`architecture.md`](./architecture.md) first.
 
 ## How to add a new AI strategy
 
-The AI uses the Strategy pattern (CLAUDE.md invariant 3, ADR-0007). Adding a new difficulty is a one-file addition plus three small edits.
+**See the dedicated guide: [`extending-ai-engines.md`](./extending-ai-engines.md).** It covers both flavours of engine in one place:
+
+- **Tournament-only engines** — prototype against the existing tiers via `npm run tournament -- --load <path>`. Zero changes to the app or the persisted schema.
+- **Built-in difficulty tiers** — appear in the settings UI, persist across sessions, get their own stats bucket.
+
+A summary of the built-in tier path is preserved below for quick reference; the dedicated doc has the full recipe, the `AIStrategy` contract, common pitfalls, and the registry API reference.
+
+The AI uses the Strategy pattern (CLAUDE.md invariant 3, ADR-0007). Adding a new built-in difficulty is a one-file addition plus three small edits.
 
 1. **Pick an id and add it to the union.** Open `src/ai/strategy.ts` and widen `AIStrategyId`:
 
@@ -51,24 +58,14 @@ The AI uses the Strategy pattern (CLAUDE.md invariant 3, ADR-0007). Adding a new
 
    The architectural fences (CLAUDE.md invariant 2) are enforced automatically: ESLint blocks `react`, `react-dom`, and `../ui/*` imports from `src/ai/**`. Globals like `window`, `document`, `localStorage` are blocked too. The `chooseTurnPlay` signature gives you only what the rules engine has already enumerated.
 
-3. **Register in `src/ai/index.ts`.** Add the import, the export, and the new case to `strategyById`:
+3. **Register in `src/ai/index.ts`.** Add the import, the export, the `registerStrategy()` call, and the id to `ALL_STRATEGY_IDS`. `strategyById` delegates to the registry, so there is no switch to update:
 
    ```ts
    import { expertPlusStrategy } from './expertPlus';
    export { expertPlusStrategy } from './expertPlus';
 
-   export function strategyById(id: AIStrategyId): AIStrategy {
-     switch (id) {
-       case 'beginner':
-         return beginnerStrategy;
-       case 'intermediate':
-         return intermediateStrategy;
-       case 'expert':
-         return expertStrategy;
-       case 'expertPlus':
-         return expertPlusStrategy;
-     }
-   }
+   // ...near the bottom of the file, alongside the existing registrations:
+   registerStrategy(expertPlusStrategy);
 
    export const ALL_STRATEGY_IDS: ReadonlyArray<AIStrategyId> = [
      'beginner',

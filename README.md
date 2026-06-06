@@ -24,6 +24,7 @@ Gammon is a polished single-player backgammon experience for players who already
 - Traditional wood-grain theme with smooth ~150 ms checker slides, dice tumble, and hit-to-bar animations. `prefers-reduced-motion` respected.
 - Verified-fair dice: `crypto.getRandomValues` in production, seedable PRNG in tests, χ² uniformity test in CI-equivalent.
 - Strict pure-modules architecture: `src/rules/`, `src/ai/`, `src/dice/`, `src/state/` are forbidden by ESLint from importing React, the DOM, or `localStorage`.
+- **Tournament harness for engine development.** A headless match driver pits any two `AIStrategy` instances against each other with the full cube and Crawford logic. Run `npm run tournament` for a round-robin of the built-in tiers; use `--load <path>` to register an experimental engine without touching the app or persistence schema. The CLI emits an Elo-ranked Markdown report with 95% Wilson confidence intervals. See [`docs/extending-ai-engines.md`](./docs/extending-ai-engines.md).
 
 (No screenshots are checked in; the SVG board has stable `data-testid` hooks that make headless capture easy if you want to add some.)
 
@@ -49,7 +50,19 @@ npm run typecheck         # tsc --noEmit
 npm run coverage          # Vitest with coverage gate (≥ 80% lines)
 ```
 
-For per-task dev recipes (running a single e2e test, swapping themes, extending the rules engine), see [`docs/extending.md`](./docs/extending.md).
+For per-task dev recipes (running a single e2e test, swapping themes, extending the rules engine), see [`docs/extending.md`](./docs/extending.md). For AI engine development specifically — both tournament-only experiments and new built-in tiers — see [`docs/extending-ai-engines.md`](./docs/extending-ai-engines.md).
+
+### Tournament harness
+
+```bash
+npm run tournament                                # round-robin of all four built-ins, 100 matches/pairing
+npm run tournament -- --smoke                     # quick sanity: 3 matches/pairing
+npm run tournament -- --engines expert,expert-plus --matches 500
+npm run tournament -- --load examples/strategies/random.ts \
+  --engines random,beginner,expert-plus --matches 50
+```
+
+The harness emits a Markdown report (`docs/tournament-results-YYYY-MM-DD.md` by default) with Elo ratings, a win matrix with 95% CIs, and per-pairing detail. Latest results live alongside this README in `docs/`.
 
 ## Tech stack
 
@@ -93,7 +106,8 @@ Pure modules (`src/rules/`, `src/ai/`, `src/dice/`, `src/state/`) must not impor
 - [`IMPLEMENTATION_PLAN.md`](./IMPLEMENTATION_PLAN.md) — Phase 1 broken into 11 sprints with deliverables and DoD.
 - [`CLAUDE.md`](./CLAUDE.md) — load-bearing architectural invariants for future contributors / agents.
 - [`docs/architecture.md`](./docs/architecture.md) — system overview, layer model, data flow, persistence model, AI strategy pattern, input pipeline, animation, test architecture.
-- [`docs/extending.md`](./docs/extending.md) — how to add a new AI strategy, theme, rule variant, UI component, or e2e test.
+- [`docs/extending.md`](./docs/extending.md) — how to add a new theme, rule variant, UI component, or e2e test.
+- [`docs/extending-ai-engines.md`](./docs/extending-ai-engines.md) — dedicated guide for AI engines: the `AIStrategy` contract, tournament-only experiments via `npm run tournament -- --load`, and built-in difficulty tiers.
 - [`docs/decisions/log.md`](./docs/decisions/log.md) — ADR index. Every ADR-NNNN file documents one non-trivial decision.
 - Per-module READMEs at `src/rules/README.md`, `src/ai/README.md`, `src/dice/README.md`, `src/state/README.md`, `src/ui/README.md`, `src/themes/README.md`.
 

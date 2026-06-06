@@ -23,34 +23,47 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { seededRng } from '../src/dice/rng.ts';
 import {
   type AIStrategy,
-  type AIStrategyId,
   type MatchOutcome,
   ALL_STRATEGY_IDS,
+  allRegisteredIds,
+  getStrategy,
+  getStrategyOrThrow,
   playMatch,
-  strategyById,
+  registerStrategy,
 } from '../src/ai/index.ts';
 
 interface CliArgs {
   matches: number;
   target: number;
-  engines: AIStrategyId[];
+  /** Engine ids (any registered id, including tournament-only engines loaded via --load). */
+  engines: string[];
+  /** Files to dynamic-import before resolving --engines. */
+  loadPaths: string[];
   seed: number;
   outPath: string;
   smoke: boolean;
 }
 
-function parseArgs(argv: string[]): CliArgs {
+/**
+ * Parse argv. Does NOT validate `--engines` against the registry — that
+ * happens after `--load` paths are dynamic-imported. The raw engine
+ * list is captured here verbatim and resolved by `main`.
+ */
+function parseArgs(argv: string[]): { args: CliArgs; rawEngines: string | null } {
   const args: CliArgs = {
     matches: 100,
     target: 5,
-    engines: [...ALL_STRATEGY_IDS],
+    engines: [],
+    loadPaths: [],
     seed: 1,
     outPath: defaultOutPath(),
     smoke: false,
   };
+  let rawEngines: string | null = null;
 
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i];
@@ -67,7 +80,10 @@ function parseArgs(argv: string[]): CliArgs {
         args.target = mustInt(next(), '--target', 1);
         break;
       case '--engines':
-        args.engines = parseEngineList(next());
+        rawEngines = next();
+        break;
+      case '--load':
+        args.loadPaths.push(next());
         break;
       case '--seed':
         args.seed = mustInt(next(), '--seed', 0);
@@ -96,7 +112,7 @@ function parseArgs(argv: string[]): CliArgs {
     args.target = 3;
   }
 
-  return args;
+  return { args, rawEngines };
 }
 
 function mustInt(raw: string, name: string, min: number): number {
@@ -107,28 +123,78 @@ function mustInt(raw: string, name: string, min: number): number {
   return n;
 }
 
-function parseEngineList(raw: string): AIStrategyId[] {
-  const ids = raw.split(',').map((s) => s.trim());
-  const valid = new Set<AIStrategyId>(ALL_STRATEGY_IDS);
+/**
+ * Resolve a comma-separated engine list against the registry. Call
+ * after any `--load` paths have been dynamic-imported, so that
+ * tournament-only engines are visible.
+ */
+function resolveEngineList(raw: string): string[] {
+  const ids = raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
   for (const id of ids) {
-    if (!valid.has(id as AIStrategyId)) {
-      throw new Error(`Unknown engine id '${id}'. Valid: ${ALL_STRATEGY_IDS.join(', ')}`);
+    if (getStrategy(id) === undefined) {
+      throw new Error(
+        `Unknown engine id '${id}'. Registered: ${allRegisteredIds().join(', ')}. ` +
+          `Use --load <path> to register an external engine first.`
+      );
     }
   }
   // Dedup, preserve order.
-  const seen = new Set<AIStrategyId>();
-  const out: AIStrategyId[] = [];
+  const seen = new Set<string>();
+  const out: string[] = [];
   for (const id of ids) {
-    const tid = id as AIStrategyId;
-    if (!seen.has(tid)) {
-      seen.add(tid);
-      out.push(tid);
+    if (!seen.has(id)) {
+      seen.add(id);
+      out.push(id);
     }
   }
   if (out.length < 2) {
     throw new Error('Need at least 2 engines for a tournament.');
   }
   return out;
+}
+
+/**
+ * Dynamic-import a user-supplied strategy file and ensure the
+ * resulting `AIStrategy` is in the registry. Three accepted shapes:
+ *
+ *   1. Default-exported `AIStrategy` — auto-registered here.
+ *   2. Named export `strategy: AIStrategy` — auto-registered here.
+ *   3. Side-effecting module that calls `registerStrategy` at load —
+ *      we just trust it; the next `--engines` lookup will validate.
+ */
+async function loadStrategyFile(filePath: string): Promise<void> {
+  const abs = resolve(process.cwd(), filePath);
+  // Dynamic imports need a file:// URL on Node to work cross-platform.
+  const mod: unknown = await import(pathToFileURL(abs).href);
+  const candidate =
+    (mod as { default?: unknown }).default ?? (mod as { strategy?: unknown }).strategy ?? null;
+  if (candidate !== null && isAIStrategy(candidate)) {
+    if (getStrategy(candidate.id) === undefined) {
+      registerStrategy(candidate);
+    }
+    // If already registered, assume the module also registered itself
+    // — silent no-op rather than throwing.
+    return;
+  }
+  // Module had no recognisable export. If it registered something via
+  // side effect, allRegisteredIds() will reveal it — we don't need to
+  // do anything here. If it didn't, the engine-list check will fail
+  // with a useful message.
+}
+
+function isAIStrategy(x: unknown): x is AIStrategy {
+  if (typeof x !== 'object' || x === null) return false;
+  const obj = x as Record<string, unknown>;
+  return (
+    typeof obj.id === 'string' &&
+    typeof obj.displayName === 'string' &&
+    typeof obj.chooseTurnPlay === 'function' &&
+    typeof obj.shouldOfferDouble === 'function' &&
+    typeof obj.shouldAcceptDouble === 'function'
+  );
 }
 
 function defaultOutPath(): string {
@@ -149,12 +215,26 @@ Usage:
 Flags:
   --matches N      Matches per pairing (default 100)
   --target T       Match target points (default 5)
-  --engines a,b,c  Comma-separated engine ids (default: all four).
-                   Valid ids: ${ALL_STRATEGY_IDS.join(', ')}
+  --engines a,b,c  Comma-separated engine ids (default: all built-ins).
+                   Built-in ids: ${ALL_STRATEGY_IDS.join(', ')}
+                   Tournament-only ids become available after --load.
+  --load PATH      Dynamic-import a strategy file before resolving --engines.
+                   May be specified multiple times. The module must
+                   default-export an AIStrategy, export it as 'strategy',
+                   or call registerStrategy() on load. See
+                   docs/extending-ai-engines.md.
   --seed S         Base RNG seed (default 1)
   --out PATH       Output Markdown path (default docs/tournament-results-YYYY-MM-DD.md)
   --smoke          Quick sanity run: 3 matches per pairing, target 3
   --help           Print this message
+
+Examples:
+  # Default round-robin of built-ins:
+  npm run tournament
+
+  # Tournament-test the example random baseline:
+  npm run tournament -- --load examples/strategies/random.ts \\
+    --engines random,beginner,expert-plus --matches 50
 `;
   process.stdout.write(help.trimStart());
 }
@@ -162,8 +242,8 @@ Flags:
 // --- Pairing iteration & per-pairing match driver ------------------------
 
 interface PairingResult {
-  readonly a: AIStrategyId;
-  readonly b: AIStrategyId;
+  readonly a: string;
+  readonly b: string;
   readonly matches: number;
   /** Matches won by `a`. */
   readonly aWins: number;
@@ -184,8 +264,8 @@ interface PairingResult {
 }
 
 function runPairing(
-  a: AIStrategyId,
-  b: AIStrategyId,
+  a: string,
+  b: string,
   matches: number,
   target: number,
   seed: number,
@@ -193,8 +273,8 @@ function runPairing(
   pairingsTotal: number,
   onProgress: (current: number) => void
 ): PairingResult {
-  const stratA: AIStrategy = strategyById(a);
-  const stratB: AIStrategy = strategyById(b);
+  const stratA: AIStrategy = getStrategyOrThrow(a);
+  const stratB: AIStrategy = getStrategyOrThrow(b);
   const start = Date.now();
   let aWins = 0;
   let bWins = 0;
@@ -285,8 +365,8 @@ function wilson95(successes: number, n: number): { readonly lo: number; readonly
  * iterations. We anchor the mean rating at 1500 so the absolute scale
  * is stable across runs.
  */
-function fitElo(engines: AIStrategyId[], pairings: PairingResult[]): Map<AIStrategyId, number> {
-  const ratings = new Map<AIStrategyId, number>();
+function fitElo(engines: string[], pairings: PairingResult[]): Map<string, number> {
+  const ratings = new Map<string, number>();
   for (const id of engines) ratings.set(id, 1500);
   const K = 4; // step size in Elo units per "win unit" of residual
 
@@ -294,8 +374,8 @@ function fitElo(engines: AIStrategyId[], pairings: PairingResult[]): Map<AIStrat
   // Symmetrize: each pairing contributes one record. Aborted matches
   // are excluded from the denominator.
   const records: ReadonlyArray<{
-    a: AIStrategyId;
-    b: AIStrategyId;
+    a: string;
+    b: string;
     aWins: number;
     decided: number;
   }> = pairings.map((p) => ({
@@ -306,7 +386,7 @@ function fitElo(engines: AIStrategyId[], pairings: PairingResult[]): Map<AIStrat
   }));
 
   for (let iter = 0; iter < 500; iter++) {
-    const grad = new Map<AIStrategyId, number>();
+    const grad = new Map<string, number>();
     for (const id of engines) grad.set(id, 0);
     for (const rec of records) {
       if (rec.decided === 0) continue;
@@ -343,7 +423,7 @@ function formatPct(p: number): string {
 function buildReport(
   args: CliArgs,
   pairings: PairingResult[],
-  elo: Map<AIStrategyId, number>,
+  elo: Map<string, number>,
   totalElapsedMs: number
 ): string {
   const lines: string[] = [];
@@ -482,7 +562,7 @@ function makeProgressReporter(
   matchesPerPairing: number,
   isTTY: boolean
 ): {
-  start: (pairingIdx: number, a: AIStrategyId, b: AIStrategyId) => void;
+  start: (pairingIdx: number, a: string, b: string) => void;
   update: (current: number) => void;
   end: (result: PairingResult) => void;
 } {
@@ -526,12 +606,23 @@ function makeProgressReporter(
 
 // --- Main ----------------------------------------------------------------
 
-function main(): void {
-  const args = parseArgs(process.argv.slice(2));
+async function main(): Promise<void> {
+  const { args, rawEngines } = parseArgs(process.argv.slice(2));
+
+  // Phase 1: dynamic-import any external strategy files. They self-
+  // register (or expose a default/`strategy` export that we register).
+  for (const p of args.loadPaths) {
+    process.stderr.write(`Loading strategy file: ${p}\n`);
+    await loadStrategyFile(p);
+  }
+
+  // Phase 2: resolve the engine list against the (now-complete)
+  // registry. Default = all built-ins in display order.
+  args.engines = rawEngines === null ? [...ALL_STRATEGY_IDS] : resolveEngineList(rawEngines);
 
   // Generate ordered pairings (one record per unordered pair).
-  const pairings: ReadonlyArray<{ a: AIStrategyId; b: AIStrategyId }> = (() => {
-    const out: { a: AIStrategyId; b: AIStrategyId }[] = [];
+  const pairings: ReadonlyArray<{ a: string; b: string }> = (() => {
+    const out: { a: string; b: string }[] = [];
     for (let i = 0; i < args.engines.length; i++) {
       for (let j = i + 1; j < args.engines.length; j++) {
         out.push({ a: args.engines[i]!, b: args.engines[j]! });
@@ -541,7 +632,7 @@ function main(): void {
   })();
 
   process.stderr.write(
-    `Tournament: ${args.engines.length} engines, ${pairings.length} pairings, ${args.matches} matches each (target ${args.target}). Base seed ${args.seed}.\n`
+    `Tournament: ${args.engines.length} engines (${args.engines.join(', ')}), ${pairings.length} pairings, ${args.matches} matches each (target ${args.target}). Base seed ${args.seed}.\n`
   );
 
   const reporter = makeProgressReporter(
@@ -571,10 +662,8 @@ function main(): void {
   process.stderr.write(`\nReport written to ${args.outPath}\n`);
 }
 
-try {
-  main();
-} catch (err) {
+main().catch((err: unknown) => {
   const msg = err instanceof Error ? err.message : String(err);
   process.stderr.write(`Error: ${msg}\n`);
   process.exit(1);
-}
+});

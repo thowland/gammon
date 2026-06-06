@@ -17,6 +17,8 @@ PRD Appendix B documents the deviations and expansions.
 
 **Phase 3 in progress.** First slice landed 2026-06-04: `ExpertPlusStrategy`, a 2-ply expectimax AI tier with a richer evaluator (containment, builders, Keith effective pip count, closeout proximity) and a tuneable-constants module at `src/ai/expertPlusConfig.ts`. Wins ~65% head-to-head vs. Expert over 40 seeded games; turn latency 30–50 ms (budget 1000 ms). See ADR-0025, sprint spec at `docs/sprint-12-expert-plus.md`, and PRD Appendix C for Phase 3 progress. Remaining Phase 3 items (full screen-reader support, money-play, stats dashboard, optional cross-device sync) are undecided.
 
+**Tournament harness (2026-06-06).** A headless engine-vs-engine match driver (`src/ai/tournament.ts`) and CLI (`scripts/tournament.ts`, `npm run tournament`) measure relative strength between any registered `AIStrategy` instances using full match play with the cube + Crawford. Engines are looked up via a small registry (`src/ai/registry.ts`); the CLI's `--load <path>` flag dynamic-imports an external strategy file so new engines can be tournament-tested with zero changes to the app or persistence schema. Latest results: `expert-plus` 1745 Elo, `intermediate` 1548, `expert` 1497, `beginner` 1210 (100 matches/pairing, target 5). See `docs/extending-ai-engines.md` for the engine-development guide and `docs/tournament-results-2026-06-06.md` for the latest report.
+
 ## What this project is
 
 Gammon is a web-based, single-player backgammon game (human vs. computer). It ships as a static SPA with no backend. Target devices are desktop browsers and iPad — phones are out of scope.
@@ -26,7 +28,8 @@ Gammon is a web-based, single-player backgammon game (human vs. computer). It sh
 - `PRD.md` — full product requirements, including rules, difficulty levels, UI elements, persistence, accessibility, and phasing.
 - `IMPLEMENTATION_PLAN.md` — Phase 1 broken into 11 sprints, with scope, deliverables, definition of done, and recommended agent per sprint.
 - `docs/architecture.md` — canonical reference for the implemented system: layer model, data flow, persistence, AI Strategy pattern, input pipeline, test architecture.
-- `docs/extending.md` — practical how-tos for adding a strategy, theme, rule variant, UI component, e2e test, or schema bump.
+- `docs/extending.md` — practical how-tos for adding a theme, rule variant, UI component, e2e test, or schema bump.
+- `docs/extending-ai-engines.md` — dedicated guide for AI engines: the `AIStrategy` contract, the registry, tournament-only experiments, and built-in difficulty tiers.
 
 When the user asks for work, locate it in the sprint plan first; sprints are intentionally small. Most Phase 2 work is well-bounded by the existing seams (cube placeholder in `match.ts`, sound toggle in `Settings`, theme registry in `themes/index.ts`).
 
@@ -60,7 +63,7 @@ These are specified in the PRD/plan but worth surfacing because they're load-bea
 
 2. **The AI cannot cheat — and this is enforced by structure, not discipline.** AI strategies access the rules engine only through its public API. They never see future dice rolls, never call the RNG directly, never read board internals not exposed by the rules module. If you find yourself wanting to give the AI a shortcut, stop and ask — that shortcut is the bug we are explicitly preventing.
 
-3. **AI difficulty levels are the Strategy pattern.** Each level (`beginner`, `intermediate`, `expert`) is its own class implementing a common `AIStrategy` interface. Shared evaluation primitives live in `ai/heuristics.ts`. New strategies (e.g., a future lookahead `expert+`) must be addable without modifying existing ones.
+3. **AI difficulty levels are the Strategy pattern.** Each level (`beginner`, `intermediate`, `expert`, `expert-plus`) is its own class implementing a common `AIStrategy` interface. Shared evaluation primitives live in `ai/heuristics.ts`. Engines are looked up via a small registry in `src/ai/registry.ts`; built-ins self-register on first import of `src/ai/index.ts`. Tournament-only experimental engines can be registered dynamically via the CLI's `--load` flag — see `docs/extending-ai-engines.md`.
 
 4. **Pointer events, not HTML5 drag-and-drop.** The native HTML5 DnD API is broken on iOS Safari for our use case. All input — mouse, touch, drag, click — flows through pointer events on the SVG root. Both input modalities (click-to-move and drag-and-drop) share the same selection-and-commit state machine.
 

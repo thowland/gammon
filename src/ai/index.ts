@@ -5,6 +5,14 @@
  * difficulty level out of state and call {@link strategyById} to get
  * the corresponding {@link AIStrategy} singleton. Strategies are
  * stateless so a single instance per id is reused.
+ *
+ * **Registry.** The four built-in tiers (`beginner`, `intermediate`,
+ * `expert`, `expert-plus`) are registered on first import of this
+ * module via {@link registerStrategy}. Tournament-only engines can
+ * register themselves later (typically loaded by
+ * `scripts/tournament.ts`'s `--load` flag) — they live in the same
+ * registry but their ids are NOT members of {@link AIStrategyId} and
+ * they are never persisted. See `docs/extending-ai-engines.md`.
  */
 
 import type { AIStrategy, AIStrategyId } from './strategy';
@@ -12,6 +20,7 @@ import { beginnerStrategy } from './beginner';
 import { intermediateStrategy } from './intermediate';
 import { expertStrategy } from './expert';
 import { expertPlusStrategy } from './expertPlus';
+import { getStrategyOrThrow, registerStrategy } from './registry';
 
 export type { AICubeContext, AIStrategy, AIStrategyId, AIStrategyContext } from './strategy';
 export { deterministicShuffle } from './strategy';
@@ -51,22 +60,41 @@ export {
   playGame,
   playMatch,
 } from './tournament';
+export {
+  allRegisteredIds,
+  allRegisteredStrategies,
+  getStrategy,
+  getStrategyOrThrow,
+  registerStrategy,
+  unregisterStrategy,
+} from './registry';
 
-/** Map difficulty id to strategy singleton. */
+// Register built-in tiers on first import. Strategy files themselves
+// remain side-effect free; centralising registration here keeps the
+// load order obvious. Built-ins are registered exactly once at first
+// load; subsequent imports of this module are cache hits.
+registerStrategy(beginnerStrategy);
+registerStrategy(intermediateStrategy);
+registerStrategy(expertStrategy);
+registerStrategy(expertPlusStrategy);
+
+/**
+ * Map a built-in difficulty id to its strategy singleton.
+ *
+ * Total over {@link AIStrategyId}; throws only if the registry has
+ * been tampered with by tests. For arbitrary string ids (including
+ * tournament-only engine ids) use {@link getStrategyOrThrow}.
+ */
 export function strategyById(id: AIStrategyId): AIStrategy {
-  switch (id) {
-    case 'beginner':
-      return beginnerStrategy;
-    case 'intermediate':
-      return intermediateStrategy;
-    case 'expert':
-      return expertStrategy;
-    case 'expert-plus':
-      return expertPlusStrategy;
-  }
+  return getStrategyOrThrow(id);
 }
 
-/** All ids in display order — used by the settings UI in Sprint 8. */
+/**
+ * All built-in ids in display order — used by the settings UI and the
+ * persistence shape validator. Does NOT include tournament-only
+ * engines registered via {@link registerStrategy}; use
+ * {@link allRegisteredIds} for the full set including those.
+ */
 export const ALL_STRATEGY_IDS: ReadonlyArray<AIStrategyId> = [
   'beginner',
   'intermediate',

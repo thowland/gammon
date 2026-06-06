@@ -68,8 +68,13 @@ export interface AIStrategyContext {
  * {@link `./heuristics.ts`}.
  */
 export interface AIStrategy {
-  /** Stable id used by persisted settings. */
-  readonly id: AIStrategyId;
+  /**
+   * Stable id used by persisted settings (for built-in tiers) and by
+   * the registry / tournament harness (for any engine). Built-ins
+   * declare this as a literal member of {@link AIStrategyId} via
+   * `as const`; tournament-only engines may use any unique string.
+   */
+  readonly id: string;
   /** User-facing label (used by the settings UI in Sprint 8). */
   readonly displayName: string;
   /**
