@@ -42,6 +42,15 @@ export { expertStrategy } from './expert';
 export { expertPlusStrategy, expandDiceCombos } from './expertPlus';
 // Tuneable surface, namespaced so consumers see it's not invariant.
 export * as expertPlusConfig from './expertPlusConfig';
+export {
+  type GameOutcome,
+  type MatchOutcome,
+  type PlayMatchOptions,
+  DEFAULT_MAX_GAMES_PER_MATCH,
+  DEFAULT_MAX_HALF_TURNS_PER_GAME,
+  playGame,
+  playMatch,
+} from './tournament';
 
 /** Map difficulty id to strategy singleton. */
 export function strategyById(id: AIStrategyId): AIStrategy {

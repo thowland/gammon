@@ -18,7 +18,8 @@
     "prepare": "husky",
     "icons": "node scripts/generate-icons.mjs",
     "infra:deploy": "scripts/infra-deploy.sh",
-    "deploy": "scripts/deploy.sh"
+    "deploy": "scripts/deploy.sh",
+    "tournament": "npx -y tsx scripts/tournament.ts"
   },
   "dependencies": {
     "react": "^19.0.0",
