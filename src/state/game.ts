@@ -100,8 +100,14 @@ import {
   isPosition,
   getPoint,
 } from '../rules/board';
-import { type SingleMove, isLegalMove, legalDestinationsFrom, legalMoves } from '../rules/moves';
-import { applySingleMove, isDanced, legalTurnPlays } from '../rules/turnPlay';
+import {
+  type SingleMove,
+  dieForMove,
+  isLegalMove,
+  legalDestinationsFrom,
+  legalMoves,
+} from '../rules/moves';
+import { applySingleMove, legalTurnPlays } from '../rules/turnPlay';
 import { notateTurn } from '../rules/notation';
 import { type GameResult, checkGameOver } from '../rules/win';
 import {
@@ -291,25 +297,12 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
       // Cube slice 1: a pending double must be resolved before any roll.
       if (state.match.pendingOffer !== null) return state;
       const dice = rollDice(rng);
-      if (isDanced(state.board, state.sideToMove, dice)) {
-        // A dance: log the rolled dice as the previous roll (so the
-        // UI can show the opponent's roll) and append `(no play)` to
-        // the move log.
-        const noPlayLog = [...state.moveLog, notateTurn([], state.sideToMove, [])];
-        return {
-          ...state,
-          dice: null,
-          diceRemaining: [],
-          selection: null,
-          turnSnapshots: [],
-          sideToMove: state.sideToMove === 'white' ? 'black' : 'white',
-          lastTurnDanced: state.sideToMove,
-          previousDice: dice,
-          turnMoves: [],
-          turnHits: [],
-          moveLog: noPlayLog,
-        };
-      }
+      // 2026-06-07: dance no longer auto-passes the turn — the player
+      // wants to see the dice they rolled before handing back. The
+      // standard "no legal moves" path (canExtendTurn === false →
+      // dice tray shows the End-turn affordance → tap to pass) takes
+      // over. The (no play) notation entry and `lastTurnDanced` are
+      // now set by EndTurn when no moves were played.
       const diceRemaining = expandDiceToArray(dice);
       const startSnapshot: TurnSnapshot = {
         board: state.board,
@@ -369,6 +362,23 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
       if (state.diceRemaining.length === 0) return state;
       const { position } = action;
       if (!isPosition(position)) return state;
+
+      // Clear any drag-induced selection so reduceMove's "illegal but
+      // selection set" branch doesn't trip.
+      const cleared = state.selection === null ? state : { ...state, selection: null };
+
+      // 2026-06-07: when the side has checkers on the bar, bar-entry
+      // is the only legal move. A tap on a non-bar column means "enter
+      // here" — pick whichever remaining die makes bar -> column
+      // legal. This matches the classic-mode behavior where 'bar' is
+      // auto-selected on roll and tapping a column commits the entry.
+      const onBar = state.board.bar[state.sideToMove] > 0;
+      if (onBar && position !== 'bar') {
+        const die = dieForMove(state.board, state.sideToMove, state.diceRemaining, 'bar', position);
+        if (die === null) return state;
+        return reduceMove(cleared, 'bar', position);
+      }
+
       if (!sideHasCheckerAt(state, position)) return state;
 
       const tryDie = (d: DieValue): Position | null => {
@@ -383,9 +393,6 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
         if (right !== left) to = tryDie(right);
       }
       if (to === null) return state;
-      // Clear any drag-induced selection so reduceMove's "illegal but
-      // selection set" branch doesn't trip.
-      const cleared = state.selection === null ? state : { ...state, selection: null };
       return reduceMove(cleared, position, to);
     }
 
@@ -413,6 +420,12 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
       // promote `dice` to `previousDice` so the UI can show the
       // opponent's last roll briefly.
       const entry = notateTurn(state.turnMoves, state.sideToMove, state.turnHits);
+      // 2026-06-07: a turn that ended with no moves played is a
+      // dance. `notateTurn([])` already produces `(no play)`; here
+      // we surface the dance via `lastTurnDanced` so the turn
+      // indicator can show the italicised "danced — turn forfeit"
+      // line on the next side's view.
+      const danced = state.turnMoves.length === 0 ? state.sideToMove : null;
       return {
         ...state,
         dice: null,
@@ -420,7 +433,7 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
         selection: null,
         turnSnapshots: [],
         sideToMove: state.sideToMove === 'white' ? 'black' : 'white',
-        lastTurnDanced: null,
+        lastTurnDanced: danced,
         previousDice: state.dice,
         turnMoves: [],
         turnHits: [],

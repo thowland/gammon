@@ -44,8 +44,13 @@ describe('reducer: RollDice — Sprint 6', () => {
     expect(s1).toBe(s0);
   });
 
-  it('clears turnSnapshots and dice on a danced roll', () => {
-    // White on bar, black has a closed home board.
+  it('keeps the dice visible when the roll is a dance; the player taps to pass', () => {
+    // 2026-06-07: dance no longer auto-passes. After rolling into a
+    // dance, the dice stay visible and `canExtendTurn` is false so
+    // the dice tray takes the End-turn affordance. The follow-up
+    // `EndTurn` (dispatched by the human's tap or the AI provider
+    // hook when plays.length === 0) flips the side and sets
+    // `lastTurnDanced`.
     let board = emptyBoard();
     board = placeChecker(board, 'white', 'bar');
     for (let p = 19; p <= 24; p++) {
@@ -54,11 +59,19 @@ describe('reducer: RollDice — Sprint 6', () => {
     }
     const s0 = { ...initialGameState(), board };
     const s1 = reduce(s0, { type: 'RollDice' }, seededRng(123));
-    expect(s1.dice).toBeNull();
-    expect(s1.diceRemaining).toEqual([]);
-    expect(s1.turnSnapshots).toEqual([]);
-    expect(s1.lastTurnDanced).toBe('white');
-    expect(s1.sideToMove).toBe('black');
+    // Dice are visible; side has not yet flipped.
+    expect(s1.dice).not.toBeNull();
+    expect(s1.diceRemaining.length).toBeGreaterThan(0);
+    expect(s1.sideToMove).toBe('white');
+    expect(s1.lastTurnDanced).toBeNull();
+    // `canExtendTurn` is false (no legal moves), so EndTurn is allowed.
+    const s2 = reduce(s1, { type: 'EndTurn' }, seededRng(0));
+    expect(s2.dice).toBeNull();
+    expect(s2.diceRemaining).toEqual([]);
+    expect(s2.lastTurnDanced).toBe('white');
+    expect(s2.sideToMove).toBe('black');
+    // The (no play) entry is appended to the move log.
+    expect(s2.moveLog[s2.moveLog.length - 1]).toBe('(no play)');
   });
 
   it('expands doubles to four entries in diceRemaining', () => {

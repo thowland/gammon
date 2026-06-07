@@ -113,8 +113,8 @@ describe('reducer: SpeedPlayTap', () => {
 
   it("enters from the bar via SpeedPlayTap('bar')", () => {
     // White has a checker on the bar; rolls 3,5. Tapping the bar should
-    // use the left die (3) to enter on point 22 (24 - 3 + 1? In this
-    // codebase white enters from 25 - die, so die=3 -> 22).
+    // use the left die (3) to enter on point 22 (white enters from 25
+    // so 25 - 3 = 22).
     const board: Board = {
       ...emptyBoard(),
       bar: { white: 1, black: 0 },
@@ -122,8 +122,32 @@ describe('reducer: SpeedPlayTap', () => {
     const s0 = withRolledDice(3, 5, { board });
     const s1 = reduce(s0, { type: 'SpeedPlayTap', position: 'bar' }, rng);
     expect(s1.board.bar.white).toBe(0);
-    // The entry point should have a fresh white checker.
     expect(getPoint(s1.board, 22)).toEqual({ count: 1, side: 'white' });
+  });
+
+  it('on-bar: tap a target column to enter directly (2026-06-07)', () => {
+    // White on bar; rolls 3,5. Tap point 20 — that's bar -> 20 with
+    // die=5. The reducer infers the matching die without needing a flip.
+    const board: Board = {
+      ...emptyBoard(),
+      bar: { white: 1, black: 0 },
+    };
+    const s0 = withRolledDice(3, 5, { board });
+    const s1 = reduce(s0, { type: 'SpeedPlayTap', position: 20 }, rng);
+    expect(s1.board.bar.white).toBe(0);
+    expect(getPoint(s1.board, 20)).toEqual({ count: 1, side: 'white' });
+    // Die 5 consumed; die 3 remains.
+    expect(s1.diceRemaining).toEqual([3]);
+  });
+
+  it('on-bar: tap target column is a no-op when that entry point is closed', () => {
+    // White on bar; black makes a point on 22 (blocked); rolls 3,5.
+    // Tap point 22 — no legal entry there with any die. Reducer no-ops.
+    const board = emptyBoardWith([], [[22, 2]]);
+    const boardWithBar: Board = { ...board, bar: { white: 1, black: 0 } };
+    const s0 = withRolledDice(3, 5, { board: boardWithBar });
+    const s1 = reduce(s0, { type: 'SpeedPlayTap', position: 22 }, rng);
+    expect(s1).toBe(s0);
   });
 
   it('does nothing while the AI is on move', () => {

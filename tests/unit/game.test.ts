@@ -236,9 +236,12 @@ describe('state/game: Sprint 4 — hit semantics via MoveChecker', () => {
   });
 });
 
-describe('state/game: Sprint 4 — RollDice on a danced position', () => {
-  it('immediately ends the turn and stamps `lastTurnDanced`', () => {
+describe('state/game: RollDice on a danced position (2026-06-07)', () => {
+  it('keeps the dice visible; EndTurn stamps `lastTurnDanced`', () => {
     // White on bar, black has a closed home board so any roll dances.
+    // 2026-06-07: dance no longer auto-passes. The player sees the
+    // dice, then taps to commit EndTurn — which is what flips the
+    // side and sets `lastTurnDanced`.
     let board = initialBoardEmpty();
     board = withChecker(board, 'white', 'bar');
     for (let p = 19; p <= 24; p++) {
@@ -246,15 +249,21 @@ describe('state/game: Sprint 4 — RollDice on a danced position', () => {
       board = withChecker(board, 'black', p as 19 | 20 | 21 | 22 | 23 | 24);
     }
     const s0 = { ...initialGameState(), board };
-    // Seed RNG so we get *some* roll; the dance check ignores actual values.
     const rng = seededRng(123);
     const s1 = reduce(s0, { type: 'RollDice' }, rng);
-    expect(s1.dice).toBeNull();
-    expect(s1.sideToMove).toBe('black');
-    expect(s1.lastTurnDanced).toBe('white');
+    expect(s1.dice).not.toBeNull();
+    expect(s1.sideToMove).toBe('white');
+    expect(s1.lastTurnDanced).toBeNull();
+    const s2 = reduce(s1, { type: 'EndTurn' }, rng);
+    expect(s2.sideToMove).toBe('black');
+    expect(s2.lastTurnDanced).toBe('white');
+    expect(s2.moveLog[s2.moveLog.length - 1]).toBe('(no play)');
   });
 
-  it('a normal roll on a non-danced position clears any previous lastTurnDanced flag', () => {
+  it('a fresh RollDice clears any stale lastTurnDanced flag from the prior turn', () => {
+    // The dance notice is shown only between the dancing turn and the
+    // next side's roll. RollDice scrubs the flag so the indicator
+    // doesn't linger past the new side's first action.
     const s0 = { ...initialGameState(), lastTurnDanced: 'white' as const };
     const rng = seededRng(7);
     const s1 = reduce(s0, { type: 'RollDice' }, rng);

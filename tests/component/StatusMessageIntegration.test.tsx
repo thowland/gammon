@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { App } from '../../src/App';
 import { GameProvider } from '../../src/ui/GameProvider';
-import { initialGameState } from '../../src/state/game';
+import { canExtendTurn, initialGameState } from '../../src/state/game';
 import { seededRng } from '../../src/dice/rng';
 import { GameContext, useGameDispatch, useGameState } from '../../src/ui/GameProvider';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
@@ -89,7 +89,18 @@ function StatusHarness(): ReactElement {
     }
     pendingRef.current = null;
 
-    if (state.lastTurnDanced !== null && state.lastTurnDanced !== prev.lastTurnDanced) {
+    if (
+      prev.dice === null &&
+      state.dice !== null &&
+      state.sideToMove === state.humanSide &&
+      state.diceRemaining.length > 0 &&
+      !canExtendTurn(state)
+    ) {
+      setStatus({
+        text: 'No legal moves with this roll — tap the dice to pass the turn.',
+        kind: 'warn',
+      });
+    } else if (state.lastTurnDanced !== null && state.lastTurnDanced !== prev.lastTurnDanced) {
       const who = state.lastTurnDanced === state.humanSide ? 'You' : 'Computer';
       setStatus({
         text: `${who} danced — no legal moves with this roll.`,

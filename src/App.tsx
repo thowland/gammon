@@ -16,7 +16,7 @@ import { Scoreboard } from './ui/Scoreboard';
 import { SettingsPanel } from './ui/SettingsPanel';
 import { StatusMessage, type StatusKind } from './ui/StatusMessage';
 import { TurnIndicator } from './ui/TurnIndicator';
-import type { GameAction, GameState } from './state/game';
+import { canExtendTurn, type GameAction, type GameState } from './state/game';
 
 /**
  * Root composition.
@@ -127,8 +127,23 @@ function AppShell(): ReactElement {
     }
     pendingAttemptRef.current = null;
 
-    // Dance: lastTurnDanced just flipped to a side.
-    if (state.lastTurnDanced !== null && state.lastTurnDanced !== prev.lastTurnDanced) {
+    // 2026-06-07: human rolled into a dance — dice just appeared but
+    // no legal play exists. Surface the hint immediately so the
+    // player knows to tap the dice to pass.
+    if (
+      prev.dice === null &&
+      state.dice !== null &&
+      state.sideToMove === state.humanSide &&
+      state.diceRemaining.length > 0 &&
+      !canExtendTurn(state)
+    ) {
+      setStatusMessage({
+        text: 'No legal moves with this roll — tap the dice to pass the turn.',
+        kind: 'warn',
+      });
+    } else if (state.lastTurnDanced !== null && state.lastTurnDanced !== prev.lastTurnDanced) {
+      // Dance confirmed: lastTurnDanced just flipped to a side (the
+      // dancing side's EndTurn fired, either by tap or AI auto-pass).
       const who = state.lastTurnDanced === state.humanSide ? 'You' : 'Computer';
       setStatusMessage({
         text: `${who} danced — no legal moves with this roll.`,
