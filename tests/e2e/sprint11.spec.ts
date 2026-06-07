@@ -3,14 +3,14 @@ import { test, expect, type Page } from '@playwright/test';
 /**
  * Sprint 11 fit-and-finish e2e (ADR-0014).
  *
- * Covers the three changes:
- *   1. Hamburger menu wiring (open/close, deep-link to Stats).
+ * Covers the changes:
+ *   1. Hamburger menu wiring (open/close).
  *   2. Dice render with the side-coded colour after Roll.
  *   3. Legal-target overlay is visible above tall stacks (point 6).
  */
 
 const STORAGE_KEY = 'gammon:gameState';
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 8;
 
 interface PointShape {
   count: number;
@@ -63,11 +63,21 @@ async function seedState(page: Page, opts: SeedOpts = {}): Promise<void> {
     turnSnapshots: hasDice ? [{ board, diceRemaining }] : [],
     humanSide: 'white',
     aiDifficulty: 'beginner',
-    match: { target: 7, score: { white: 0, black: 0 }, cubeValue: 1 },
+    match: {
+      target: 7,
+      score: { white: 0, black: 0 },
+      cubeValue: 1,
+      cubeOwner: 'center' as const,
+      pendingOffer: null,
+      isCrawfordGame: false,
+      postCrawford: false,
+    },
     settings: {
       pipCountVisible: true,
       moveLogVisible: true,
       soundEnabled: false,
+      cubeEnabled: false,
+      speedPlayEnabled: false,
       theme: 'traditional',
     },
     stats: {
@@ -109,15 +119,6 @@ test('hamburger > Settings opens the Settings modal (ADR-0014)', async ({ page }
   await expect(page.getByTestId('hamburger-menu')).toBeVisible();
   await page.getByTestId('settings-button').click();
   await expect(page.getByTestId('settings-panel')).toBeVisible();
-});
-
-test('hamburger > Stats deep-links into the Settings stats section', async ({ page }) => {
-  await seedState(page);
-  await page.getByTestId('hamburger-button').click();
-  await page.getByTestId('stats-button').click();
-  await expect(page.getByTestId('settings-panel')).toBeVisible();
-  // The stats list is rendered inside the panel.
-  await expect(page.getByTestId('settings-stats-list')).toBeVisible();
 });
 
 test('Roll button colour-codes the dice by the rolling side (white)', async ({ page }) => {

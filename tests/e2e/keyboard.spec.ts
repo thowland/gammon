@@ -13,7 +13,7 @@ import { test, expect, type Page } from '@playwright/test';
 test.skip(({ browserName }) => browserName !== 'chromium', 'desktop only');
 
 const STORAGE_KEY = 'gammon:gameState';
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 8;
 
 interface PointShape {
   count: number;
@@ -70,17 +70,28 @@ async function seedState(page: Page, opts: SeedOpts = {}): Promise<void> {
     turnSnapshots: hasDice ? [{ board, diceRemaining }] : [],
     humanSide: 'white',
     aiDifficulty: 'beginner',
-    match: { target: 7, score: { white: 0, black: 0 }, cubeValue: 1 },
+    match: {
+      target: 7,
+      score: { white: 0, black: 0 },
+      cubeValue: 1,
+      cubeOwner: 'center' as const,
+      pendingOffer: null,
+      isCrawfordGame: false,
+      postCrawford: false,
+    },
     settings: {
       pipCountVisible: true,
       moveLogVisible: true,
       soundEnabled: false,
+      cubeEnabled: false,
+      speedPlayEnabled: false,
       theme: 'traditional',
     },
     stats: {
       beginner: { gamesPlayed: 0, gamesWon: 0, pointsForHuman: 0, pointsForAI: 0 },
       intermediate: { gamesPlayed: 0, gamesWon: 0, pointsForHuman: 0, pointsForAI: 0 },
       expert: { gamesPlayed: 0, gamesWon: 0, pointsForHuman: 0, pointsForAI: 0 },
+      'expert-plus': { gamesPlayed: 0, gamesWon: 0, pointsForHuman: 0, pointsForAI: 0 },
     },
     moveLog: [],
     previousDice: null,

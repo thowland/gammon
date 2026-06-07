@@ -18,7 +18,7 @@ import { test, expect, type Page } from '@playwright/test';
 test.skip(({ browserName }) => browserName !== 'webkit', 'iPad-Safari only');
 
 const STORAGE_KEY = 'gammon:gameState';
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 8;
 
 interface PointShape {
   count: number;
@@ -75,11 +75,21 @@ async function seedState(page: Page, opts: SeedOpts = {}): Promise<void> {
     turnSnapshots: hasDice ? [{ board, diceRemaining }] : [],
     humanSide: 'white',
     aiDifficulty: 'beginner',
-    match: { target: 7, score: { white: 0, black: 0 }, cubeValue: 1 },
+    match: {
+      target: 7,
+      score: { white: 0, black: 0 },
+      cubeValue: 1,
+      cubeOwner: 'center' as const,
+      pendingOffer: null,
+      isCrawfordGame: false,
+      postCrawford: false,
+    },
     settings: {
       pipCountVisible: true,
       moveLogVisible: true,
       soundEnabled: false,
+      cubeEnabled: false,
+      speedPlayEnabled: false,
       theme: 'traditional',
     },
     stats: {
