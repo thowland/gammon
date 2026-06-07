@@ -303,4 +303,13 @@ describe('SettingsPanel: help text and accessibility wiring', () => {
     expect(h2).not.toBeNull();
     expect(h2?.textContent).toBe('Settings');
   });
+
+  it('renders the app version at the bottom of the panel', () => {
+    renderPanel(true, () => {});
+    const v = screen.getByTestId('settings-version');
+    // Sanity-check shape (semver-ish: MAJOR.MINOR.PATCH) without
+    // pinning to a specific value — the bump hook updates this on
+    // every commit.
+    expect(v.textContent).toMatch(/Version \d+\.\d+\.\d+/);
+  });
 });

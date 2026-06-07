@@ -36,12 +36,14 @@ function renderMenu(opts: RenderOpts = {}): {
   onOpenSettings: ReturnType<typeof vi.fn>;
   onOpenHelp: ReturnType<typeof vi.fn>;
   onOpenMoveLog: ReturnType<typeof vi.fn>;
+  onOpenAbout: ReturnType<typeof vi.fn>;
   onResign: ReturnType<typeof vi.fn>;
   onToggleShowMoves: ReturnType<typeof vi.fn>;
 } {
   const onOpenSettings = vi.fn();
   const onOpenHelp = vi.fn();
   const onOpenMoveLog = vi.fn();
+  const onOpenAbout = vi.fn();
   const onResign = vi.fn();
   const onToggleShowMoves = vi.fn();
   render(
@@ -57,11 +59,19 @@ function renderMenu(opts: RenderOpts = {}): {
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
         onOpenMoveLog={onOpenMoveLog}
+        onOpenAbout={onOpenAbout}
         onResign={onResign}
       />
     </GameProvider>
   );
-  return { onOpenSettings, onOpenHelp, onOpenMoveLog, onResign, onToggleShowMoves };
+  return {
+    onOpenSettings,
+    onOpenHelp,
+    onOpenMoveLog,
+    onOpenAbout,
+    onResign,
+    onToggleShowMoves,
+  };
 }
 
 describe('HamburgerMenu: trigger and open/close', () => {
@@ -104,6 +114,7 @@ describe('HamburgerMenu: trigger and open/close', () => {
           onOpenSettings={() => {}}
           onOpenHelp={() => {}}
           onOpenMoveLog={() => {}}
+          onOpenAbout={() => {}}
           onResign={() => {}}
         />
       </GameProvider>
@@ -179,6 +190,22 @@ describe('HamburgerMenu: items and disabled-state rules', () => {
     fireEvent.click(screen.getByTestId('hamburger-button'));
     fireEvent.click(screen.getByTestId('resign-button'));
     expect(onResign).toHaveBeenCalledTimes(1);
+  });
+
+  it('About is the last menu item and invokes the parent opener', () => {
+    const { onOpenAbout } = renderMenu();
+    fireEvent.click(screen.getByTestId('hamburger-button'));
+    const aboutItem = screen.getByTestId('about-button');
+    expect(aboutItem).toBeInTheDocument();
+    // Last item: no menuitem follows it in tab order.
+    const items = Array.from(
+      document.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemcheckbox"]')
+    );
+    expect(items[items.length - 1]).toBe(aboutItem);
+    fireEvent.click(aboutItem);
+    expect(onOpenAbout).toHaveBeenCalledTimes(1);
+    // Menu closes after the one-shot.
+    expect(screen.queryByTestId('hamburger-menu')).toBeNull();
   });
 });
 

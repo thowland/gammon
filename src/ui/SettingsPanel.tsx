@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { ALL_STRATEGY_IDS } from '../ai';
 import type { AIStrategyId } from '../ai/strategy';
 import { ALL_THEME_IDS, type Theme } from '../state/settings';
+import { APP_VERSION } from '../version';
 import { THEME_LABELS } from '../themes';
 import { useGameDispatch, useGameState } from './GameProvider';
 import { useFocusTrap } from './useFocusTrap';
@@ -331,6 +332,9 @@ export function SettingsPanel({
             Reset Stats
           </button>
         </section>
+        <p className="settings-version" data-testid="settings-version">
+          Version {APP_VERSION}
+        </p>
       </div>
       <ResetStatsDialog
         open={resetDialogOpen}

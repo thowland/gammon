@@ -1,2 +1,8 @@
 npx lint-staged
 npm run typecheck
+# Auto-bump the patch number on every commit so the version visible
+# in Settings + About reflects the current build. Updates both
+# package.json (npm metadata) and src/version.ts (runtime constant)
+# in lockstep. See CLAUDE.md#Versioning.
+node scripts/bump-version.mjs
+git add package.json src/version.ts

@@ -4,6 +4,7 @@ import { GameOverPanel } from './ui/GameOverPanel';
 import { GameContext, GameProvider, useGameDispatch, useGameState } from './ui/GameProvider';
 import { HamburgerMenu } from './ui/HamburgerMenu';
 import { MoveLogDialog } from './ui/MoveLogDialog';
+import { AboutDialog } from './ui/AboutDialog';
 import { PipCount } from './ui/PipCount';
 import { PrimaryActions } from './ui/PrimaryActions';
 import { DoubleOfferDialog } from './ui/DoubleOfferDialog';
@@ -49,6 +50,7 @@ function AppShell(): ReactElement {
   const [helpOpen, setHelpOpen] = useState(false);
   const [resignOpen, setResignOpen] = useState(false);
   const [moveLogOpen, setMoveLogOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [statusMessage, setStatusMessage] = useState<StatusMessageState | null>(null);
 
   // Wrap dispatch so we can:
@@ -185,6 +187,8 @@ function AppShell(): ReactElement {
   const closeHelp = useCallback(() => setHelpOpen(false), []);
   const openMoveLog = useCallback(() => setMoveLogOpen(true), []);
   const closeMoveLog = useCallback(() => setMoveLogOpen(false), []);
+  const openAbout = useCallback(() => setAboutOpen(true), []);
+  const closeAbout = useCallback(() => setAboutOpen(false), []);
   const openResign = useCallback(() => setResignOpen(true), []);
   const closeResign = useCallback(() => setResignOpen(false), []);
 
@@ -243,6 +247,7 @@ function AppShell(): ReactElement {
                   onOpenSettings={openSettings}
                   onOpenHelp={openHelp}
                   onOpenMoveLog={openMoveLog}
+                  onOpenAbout={openAbout}
                   onResign={openResign}
                 />
               </div>
@@ -256,6 +261,7 @@ function AppShell(): ReactElement {
         <SettingsPanel open={settingsOpen} onClose={closeSettings} />
         <RulesHelp open={helpOpen} onClose={closeHelp} />
         <MoveLogDialog open={moveLogOpen} onClose={closeMoveLog} />
+        <AboutDialog open={aboutOpen} onClose={closeAbout} />
         <ResignDialog open={resignOpen} onConfirm={confirmResign} onCancel={closeResign} />
         <DoubleOfferDialog />
         <RotateHint />

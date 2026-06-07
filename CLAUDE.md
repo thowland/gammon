@@ -21,6 +21,14 @@ PRD Appendix B documents the deviations and expansions.
 
 **Speed-play tap input (2026-06-07, ADR-0026, schema v8).** New `Settings.speedPlayEnabled` (default `true`). One tap on a source point commits a single-die move using the **left** (next) die, falling back to the right die when the left can't move from there. Tapping the dice fires `FlipDice` to swap which die is "next" (no-op on doubles). Drag-and-drop still works (the speed-play commit waits for `pointerup`). Undo via the existing hamburger menu's "Undo last die". The dice tray shows the next die with a small ring; consumed dice render dimmed. New reducer actions: `SpeedPlayTap`, `FlipDice`. **Test-fixture note:** `tests/fixtures/state.ts#withRolledDice` defaults `speedPlayEnabled: false` so legacy click-and-click tests keep working; speed-play tests use `withRolledDiceSpeedPlay`.
 
+## Versioning
+
+The app version is single-sourced in **two** places kept in lockstep by a pre-commit hook: `package.json#version` and `src/version.ts#APP_VERSION`. The version is displayed in two UI surfaces — the bottom of the Settings panel and the About dialog (last item in the hamburger menu).
+
+**Auto-bump is automatic** via `.husky/pre-commit` → `node scripts/bump-version.mjs`, which increments the patch number and re-stages both files. Every recorded commit ships a fresh patch version; you don't need to bump manually. If `git commit --amend` is used, the amended commit gets the next patch (we accept this minor non-monotonicity for simplicity). The script is idempotent within a single commit.
+
+When tests assert on the version, match the shape (`/^\d+\.\d+\.\d+$/` or `Version \d+\.\d+\.\d+`), never a specific value — otherwise every commit breaks the test.
+
 ## What this project is
 
 Gammon is a web-based, single-player backgammon game (human vs. computer). It ships as a static SPA with no backend. Target devices are desktop browsers and iPad — phones are out of scope.

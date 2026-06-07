@@ -20,6 +20,8 @@ export interface HamburgerMenuProps {
   readonly onOpenHelp: () => void;
   /** Called when the user picks "Move log" — ADR-0016. */
   readonly onOpenMoveLog: () => void;
+  /** Called when the user picks "About". */
+  readonly onOpenAbout: () => void;
   /** Called when the user picks "Resign". */
   readonly onResign: () => void;
   /** Show Moves toggle state. */
@@ -46,7 +48,7 @@ export interface HamburgerMenuProps {
  * Group dividers (no labels — per the resolved Q4):
  *     TURN   : Undo last die · Reset turn · Show Moves
  *     GAME   : Resign · New match
- *     META   : Move log · Settings · Rules help
+ *     META   : Move log · Settings · Rules help · About
  *
  * "New match" mid-match shows a confirm dialog; after match-over
  * dispatches `NewGame` directly (per the resolved Q3).
@@ -63,6 +65,7 @@ export function HamburgerMenu({
   onOpenSettings,
   onOpenHelp,
   onOpenMoveLog,
+  onOpenAbout,
   onResign,
   showMoves,
   onToggleShowMoves,
@@ -204,6 +207,11 @@ export function HamburgerMenu({
     closeAndReturnFocus();
   }, [onOpenMoveLog, closeAndReturnFocus]);
 
+  const handleOpenAbout = useCallback((): void => {
+    onOpenAbout();
+    closeAndReturnFocus();
+  }, [onOpenAbout, closeAndReturnFocus]);
+
   return (
     <>
       <button
@@ -288,6 +296,9 @@ export function HamburgerMenu({
             </MenuItem>
             <MenuItem testid="help-button" onSelect={handleOpenHelp}>
               Rules help
+            </MenuItem>
+            <MenuItem testid="about-button" onSelect={handleOpenAbout}>
+              About
             </MenuItem>
           </MenuGroup>
         </div>
