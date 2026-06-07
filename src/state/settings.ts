@@ -44,6 +44,13 @@ export interface Settings {
    * settings panel. See ADR-0020.
    */
   readonly cubeEnabled: boolean;
+  /**
+   * True iff "speed-play" tap-to-move input is active. When on, tapping
+   * a source position commits a single-die move using the left
+   * (next-to-be-used) die; tapping the dice swaps which die is next.
+   * On by default. See ADR-0026.
+   */
+  readonly speedPlayEnabled: boolean;
   /** Theme — Phase 1 supports only 'traditional'. */
   readonly theme: Theme;
 }
@@ -55,6 +62,7 @@ export function defaultSettings(): Settings {
     moveLogVisible: true,
     soundEnabled: false,
     cubeEnabled: false,
+    speedPlayEnabled: true,
     theme: 'traditional',
   };
 }
@@ -70,6 +78,7 @@ export function isSettings(v: unknown): v is Settings {
   if (typeof o.moveLogVisible !== 'boolean') return false;
   if (typeof o.soundEnabled !== 'boolean') return false;
   if (typeof o.cubeEnabled !== 'boolean') return false;
+  if (typeof o.speedPlayEnabled !== 'boolean') return false;
   if (
     o.theme !== 'traditional' &&
     o.theme !== 'high-contrast' &&

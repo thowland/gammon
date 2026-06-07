@@ -205,16 +205,21 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
       const pos = positionFromEvent(e);
       if (pos === null || !isPosition(pos)) return;
       const cursor = cursorInSvg(e);
+      // ADR-0026: speed-play tap mode. Skip the click-and-click select
+      // step; the tap-commit happens at pointerup so drag still works.
+      const speedPlayActive = state.settings.speedPlayEnabled && state.dice !== null;
       const currentSelection = selectionRef.current;
-      // If we already had a selection and tap a different position,
-      // treat this pointerdown as the click-and-click commit.
-      if (currentSelection !== null && currentSelection !== pos) {
+      // Non-speed-play: if we already had a selection and tap a
+      // different position, treat this pointerdown as the click-and-
+      // click commit. (Skipped in speed-play — every tap is fresh.)
+      if (!speedPlayActive && currentSelection !== null && currentSelection !== pos) {
         dispatch({ type: 'MoveChecker', from: currentSelection, to: pos });
         setDrag(null);
         return;
       }
-      // Otherwise, this is a select / drag-start.
-      dispatch({ type: 'SelectSource', position: pos });
+      if (!speedPlayActive) {
+        dispatch({ type: 'SelectSource', position: pos });
+      }
       try {
         (e.target as Element).setPointerCapture?.(e.pointerId);
       } catch {
@@ -230,7 +235,16 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
         hoverPosition: pos,
       });
     },
-    [cursorInSvg, dispatch, positionFromEvent, setDrag, state.humanSide, state.sideToMove]
+    [
+      cursorInSvg,
+      dispatch,
+      positionFromEvent,
+      setDrag,
+      state.dice,
+      state.humanSide,
+      state.settings.speedPlayEnabled,
+      state.sideToMove,
+    ]
   );
 
   const handlePointerMove = useCallback(
@@ -261,7 +275,8 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
     (e: PointerEvent<SVGSVGElement>): void => {
       const current = dragRef.current;
       if (!current) return;
-      // Active drag -> commit on release target.
+      // Active drag -> commit on release target (works in both
+      // speed-play and classic modes).
       if (current.active) {
         const target = positionFromEvent(e);
         if (target !== null && target !== current.source) {
@@ -269,12 +284,21 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
         } else {
           dispatch({ type: 'ClearSelection' });
         }
+        setDrag(null);
+        return;
       }
-      // Non-drag click: leave the SelectSource result intact so the next
-      // click can act as the destination.
+      // Non-drag tap.
+      // ADR-0026: in speed-play mode, commit a single-die move using
+      // the left die (fallback to right) via the reducer.
+      if (state.settings.speedPlayEnabled && state.dice !== null) {
+        dispatch({ type: 'SpeedPlayTap', position: current.source });
+      }
+      // Non-speed-play non-drag: leave the SelectSource result intact
+      // so the next click can act as the destination (classic click-
+      // and-click flow).
       setDrag(null);
     },
-    [dispatch, positionFromEvent, setDrag]
+    [dispatch, positionFromEvent, setDrag, state.dice, state.settings.speedPlayEnabled]
   );
 
   const handlePointerCancel = useCallback((): void => {
@@ -302,6 +326,16 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
       diceAction = 'end-turn';
     } else if (!diceRolled && state.previousDice !== null) {
       diceAction = 'roll';
+    } else if (
+      // ADR-0026: speed-play flip — only when no other dice action
+      // applies, the player has two distinct dice remaining, and
+      // speed-play is on.
+      diceRolled &&
+      state.settings.speedPlayEnabled &&
+      state.diceRemaining.length >= 2 &&
+      state.diceRemaining[0] !== state.diceRemaining[1]
+    ) {
+      diceAction = 'flip';
     }
   }
 
@@ -411,8 +445,12 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
         case ' ': {
           e.preventDefault();
           const currentSelection = selectionRef.current;
-          if (currentSelection !== null && currentSelection !== pos) {
+          const speedPlayActive = state.settings.speedPlayEnabled && state.dice !== null;
+          if (!speedPlayActive && currentSelection !== null && currentSelection !== pos) {
             dispatch({ type: 'MoveChecker', from: currentSelection, to: pos });
+          } else if (speedPlayActive) {
+            // ADR-0026: speed-play tap from keyboard.
+            dispatch({ type: 'SpeedPlayTap', position: pos });
           } else {
             dispatch({ type: 'SelectSource', position: pos });
           }
@@ -436,7 +474,15 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
           return;
       }
     },
-    [dispatch, focusPosition, state.gameResult, state.humanSide, state.sideToMove]
+    [
+      dispatch,
+      focusPosition,
+      state.dice,
+      state.gameResult,
+      state.humanSide,
+      state.settings.speedPlayEnabled,
+      state.sideToMove,
+    ]
   );
 
   return (
@@ -559,6 +605,17 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
             previousDice={state.previousDice}
             previousSide={previousSide}
             action={diceAction}
+            nextDice={
+              isHumanTurn && state.settings.speedPlayEnabled && diceRolled
+                ? state.diceRemaining
+                : null
+            }
+            highlightNext={
+              isHumanTurn &&
+              state.settings.speedPlayEnabled &&
+              diceRolled &&
+              state.diceRemaining.length > 0
+            }
           />
         );
       })()}
@@ -682,7 +739,11 @@ export function Board({ showMoves = false }: BoardProps = {}): ReactElement {
       {diceAction !== null ? (
         <DiceClickArea
           action={diceAction}
-          onClick={() => dispatch({ type: diceAction === 'end-turn' ? 'EndTurn' : 'RollDice' })}
+          onClick={() => {
+            if (diceAction === 'end-turn') dispatch({ type: 'EndTurn' });
+            else if (diceAction === 'flip') dispatch({ type: 'FlipDice' });
+            else dispatch({ type: 'RollDice' });
+          }}
         />
       ) : null}
 

@@ -23,7 +23,7 @@ import { checkersAt } from '../fixtures/checkers';
 
 function makeState(): GameState {
   return {
-    schemaVersion: 7,
+    schemaVersion: 8,
     board: initialBoard(),
     sideToMove: 'white',
     dice: { d1: 1, d2: 4 },
@@ -48,6 +48,7 @@ function makeState(): GameState {
       moveLogVisible: true,
       soundEnabled: false,
       cubeEnabled: false,
+      speedPlayEnabled: false,
       theme: 'traditional',
     },
     stats: {

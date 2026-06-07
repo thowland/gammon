@@ -20,6 +20,12 @@ import type { DieValue } from '../../src/dice/dice';
  * `overrides` is shallow-merged FIRST so the explicit dice/snapshot
  * fields take precedence — overrides set the board / sideToMove / etc.
  * but the dice fields are reliably populated.
+ *
+ * ADR-0026: defaults `settings.speedPlayEnabled` to `false` so the many
+ * legacy tests that exercise click-and-click selection semantics keep
+ * passing. Pass `settings: { ..., speedPlayEnabled: true }` in
+ * `overrides` (or use `withRolledDiceSpeedPlay`) for the speed-play
+ * path.
  */
 export function withRolledDice(
   d1: DieValue,
@@ -31,8 +37,19 @@ export function withRolledDice(
   const merged = { ...base, ...overrides };
   return {
     ...merged,
+    settings: { ...merged.settings, speedPlayEnabled: false },
     dice: { d1, d2 },
     diceRemaining: remaining,
     turnSnapshots: [{ board: merged.board, diceRemaining: remaining }],
   };
+}
+
+/** ADR-0026: variant with speed-play enabled (matches the user default). */
+export function withRolledDiceSpeedPlay(
+  d1: DieValue,
+  d2: DieValue,
+  overrides: Partial<GameState> = {}
+): GameState {
+  const base = withRolledDice(d1, d2, overrides);
+  return { ...base, settings: { ...base.settings, speedPlayEnabled: true } };
 }

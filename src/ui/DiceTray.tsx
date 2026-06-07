@@ -31,6 +31,7 @@ export interface DiceTrayProps {
    *     commits the turn.
    *   - 'roll'     — opponent just finished and the human hasn't rolled
    *     yet; clicking the stale opponent dice rolls a fresh pair.
+   *   - 'flip'     — speed-play: clicking swaps which die is "next".
    *   - null       — no action, no ring.
    * The actual click hit-rect is rendered separately by `Board` (see
    * `DiceClickArea`) AFTER the per-position hit areas so it sits on
@@ -38,9 +39,19 @@ export interface DiceTrayProps {
    * the board and would intercept the click first.
    */
   readonly action?: DiceAction | null;
+  /**
+   * ADR-0026: ordered remaining dice values. When provided and non-
+   * empty, drives the displayed die order (so a FlipDice action
+   * visually swaps the dice). Index 0 is the "next" die — the one a
+   * speed-play tap will consume — and gets a highlight ring when
+   * `highlightNext` is true.
+   */
+  readonly nextDice?: ReadonlyArray<DieValue> | null;
+  /** ADR-0026: render a highlight ring around the left (next) die. */
+  readonly highlightNext?: boolean;
 }
 
-export type DiceAction = 'end-turn' | 'roll';
+export type DiceAction = 'end-turn' | 'roll' | 'flip';
 
 /** Geometry of the dice region — shared by `DiceTray` (the visual)
  *  and `DiceEndTurnHitArea` (the click target rendered separately by
@@ -70,12 +81,12 @@ export interface DiceClickAreaProps {
   readonly onClick: () => void;
 }
 
-/** Click target for "click the dice to {end turn | roll}." Rendered by
+/** Click target for "click the dice to {end turn | roll | flip}." Rendered by
  *  Board AFTER all per-position hit areas so it sits on top of the
  *  bar / off hit areas which would otherwise intercept the click. */
 export function DiceClickArea({ action, onClick }: DiceClickAreaProps): ReactElement {
   const r = diceTrayHitRect();
-  const label = action === 'end-turn' ? 'End turn' : 'Roll dice';
+  const label = action === 'end-turn' ? 'End turn' : action === 'flip' ? 'Swap dice' : 'Roll dice';
   return (
     <rect
       data-testid="dice-click-hit"
@@ -123,6 +134,8 @@ export function DiceTray({
   previousDice = null,
   previousSide,
   action = null,
+  nextDice = null,
+  highlightNext = false,
 }: DiceTrayProps): ReactElement {
   // Anchor near the centre of the playing field, just inside the bar.
   const cx = OFF_TRAY_WIDTH + 6 * POINT_WIDTH + BAR_WIDTH / 2;
@@ -179,28 +192,74 @@ export function DiceTray({
           pointerEvents="none"
         />
       ) : null}
-      {renderedDice ? (
-        <g opacity={stale ? 0.55 : 1}>
-          <Die
-            x={cx - size - gap / 2}
-            y={cy - size / 2}
-            size={size}
-            value={renderedDice.d1}
-            side={renderedSide}
-            testId="die-1"
-            tumbleKey={tumbleKey}
-          />
-          <Die
-            x={cx + gap / 2}
-            y={cy - size / 2}
-            size={size}
-            value={renderedDice.d2}
-            side={renderedSide}
-            testId="die-2"
-            tumbleKey={tumbleKey}
-          />
-        </g>
-      ) : null}
+      {renderedDice
+        ? (() => {
+            // ADR-0026: when `nextDice` is supplied, render in that
+            // order (so flipping the dice visually swaps them) and
+            // dim consumed dice. Defaults — keep original d1/d2.
+            let leftValue: DieValue = renderedDice.d1;
+            let rightValue: DieValue = renderedDice.d2;
+            let leftConsumed = false;
+            let rightConsumed = false;
+            if (!stale && nextDice && nextDice.length > 0) {
+              leftValue = nextDice[0]!;
+              if (nextDice.length >= 2) {
+                rightValue = nextDice[1]!;
+              } else {
+                // One die remaining; figure out which value was consumed.
+                const consumedValue =
+                  renderedDice.d1 === leftValue ? renderedDice.d2 : renderedDice.d1;
+                rightValue = consumedValue;
+                rightConsumed = true;
+              }
+            } else if (!stale && nextDice && nextDice.length === 0) {
+              // Both dice consumed — render dimmed.
+              leftConsumed = true;
+              rightConsumed = true;
+            }
+            const leftX = cx - size - gap / 2;
+            const rightX = cx + gap / 2;
+            return (
+              <g opacity={stale ? 0.55 : 1}>
+                <Die
+                  x={leftX}
+                  y={cy - size / 2}
+                  size={size}
+                  value={leftValue}
+                  side={renderedSide}
+                  testId="die-1"
+                  tumbleKey={tumbleKey}
+                  consumed={leftConsumed}
+                />
+                <Die
+                  x={rightX}
+                  y={cy - size / 2}
+                  size={size}
+                  value={rightValue}
+                  side={renderedSide}
+                  testId="die-2"
+                  tumbleKey={tumbleKey}
+                  consumed={rightConsumed}
+                />
+                {highlightNext && !stale && nextDice && nextDice.length > 0 && !leftConsumed ? (
+                  <rect
+                    data-testid="dice-next-highlight"
+                    x={leftX - 3}
+                    y={cy - size / 2 - 3}
+                    width={size + 6}
+                    height={size + 6}
+                    rx={7}
+                    ry={7}
+                    fill="none"
+                    stroke="var(--gammon-accent-selection)"
+                    strokeWidth={1.5}
+                    pointerEvents="none"
+                  />
+                ) : null}
+              </g>
+            );
+          })()
+        : null}
     </g>
   );
 }
@@ -213,9 +272,19 @@ interface DieProps {
   readonly side: Side;
   readonly testId: string;
   readonly tumbleKey: number;
+  readonly consumed?: boolean;
 }
 
-function Die({ x, y, size, value, side, testId, tumbleKey }: DieProps): ReactElement {
+function Die({
+  x,
+  y,
+  size,
+  value,
+  side,
+  testId,
+  tumbleKey,
+  consumed = false,
+}: DieProps): ReactElement {
   // The `key` prop forces a remount on each fresh tumble, restarting
   // the CSS animation.
   const tumble = tumbleKey > 0;
@@ -231,6 +300,8 @@ function Die({ x, y, size, value, side, testId, tumbleKey }: DieProps): ReactEle
       data-testid={testId}
       data-die-value={value}
       data-side={side}
+      data-consumed={consumed ? 'true' : 'false'}
+      opacity={consumed ? 0.4 : 1}
       filter={`url(#${FILTER_IDS.diceShadow})`}
     >
       <rect

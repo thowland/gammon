@@ -262,6 +262,8 @@ tap source twice -> SelectSource toggles selection off (handled by
                     the reducer, see game.ts SelectSource branch).
 ```
 
+**Speed-play tap mode** (ADR-0026; on by default). When `Settings.speedPlayEnabled` is true and dice are rolled, `Board.tsx` skips the pointerdown `SelectSource` and instead dispatches `SpeedPlayTap` at pointerup if no drag occurred. The reducer's `SpeedPlayTap` commits a single-die move from the tapped source using the **left** die (or the right die as fallback if the left is unplayable from that source), running through the same `MoveChecker` machinery (so undo / animation / move-log all "just work"). Tapping the dice fires `FlipDice`, which swaps the next two remaining dice — flipping has no game-state effect beyond reordering `diceRemaining`, so it neither pushes a snapshot nor gets undone separately. Drag-and-drop still works in speed-play mode because the speed-play commit waits for pointerup.
+
 **Pointer events only.** Native HTML5 drag-and-drop (`dragstart`, `dragover`, `drop`) is broken on iOS Safari for our use case; we never use it.
 
 **Keyboard navigation** is a separate input modality (CLAUDE.md invariant 4 keeps the two pipes apart). Each interactive position is a `<rect>` with `tabIndex={0}` and an `aria-label`. Enter/Space selects, Escape cancels, Arrow keys move focus along the row. Tab order is point 24 → 1, then bar, then off. See ADR-0012.

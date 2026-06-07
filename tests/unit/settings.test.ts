@@ -14,6 +14,10 @@ describe('settings: defaults', () => {
     expect(defaultSettings().soundEnabled).toBe(false);
   });
 
+  it('speed-play is on by default (ADR-0026)', () => {
+    expect(defaultSettings().speedPlayEnabled).toBe(true);
+  });
+
   it("theme defaults to 'traditional'", () => {
     expect(defaultSettings().theme).toBe('traditional');
   });

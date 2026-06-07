@@ -176,6 +176,30 @@ export function SettingsPanel({
             Optional: lets either player double the stakes mid-game. Increases match complexity.
           </p>
           <label className="settings-row">
+            <span>Speed-play tap</span>
+            <input
+              type="checkbox"
+              data-testid="settings-speed-play"
+              checked={state.settings.speedPlayEnabled}
+              aria-describedby="speed-play-help"
+              onChange={(e) =>
+                dispatch({
+                  type: 'SetSetting',
+                  key: 'speedPlayEnabled',
+                  value: e.target.checked,
+                })
+              }
+            />
+          </label>
+          <p
+            id="speed-play-help"
+            className="settings-row-help"
+            data-testid="settings-speed-play-help"
+          >
+            Tap a point to play the highlighted die; tap the dice to swap which die is next. Undo
+            from the menu.
+          </p>
+          <label className="settings-row">
             <span>Match length</span>
             <select
               data-testid="settings-match-length"

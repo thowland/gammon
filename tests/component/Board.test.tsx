@@ -6,7 +6,7 @@ import { GameProvider } from '../../src/ui/GameProvider';
 import { Board } from '../../src/ui/Board';
 import { Controls } from '../../src/ui/Controls';
 import { seededRng } from '../../src/dice/rng';
-import { withRolledDice } from '../fixtures/state';
+import { withRolledDice, withRolledDiceSpeedPlay } from '../fixtures/state';
 import { checkersAt } from '../fixtures/checkers';
 import type { StorageLike } from '../../src/state/persistence';
 
@@ -47,7 +47,26 @@ function renderAppWithDice(
   storage: MemoryStorage;
 } {
   const storage = new MemoryStorage();
+  // ADR-0026: withRolledDice keeps speed-play off so legacy click-and-
+  // click tests keep working. Speed-play tests below use the explicit
+  // fixture.
   const initial = withRolledDice(d1, d2);
+  render(
+    <GameProvider rng={seededRng(1)} storage={storage} initialState={initial} aiMoveDelayMs={0}>
+      <Controls />
+      <Board />
+    </GameProvider>
+  );
+  return { storage };
+}
+
+/** ADR-0026: helper for speed-play tests. */
+function renderSpeedPlayWithDice(
+  d1: 1 | 2 | 3 | 4 | 5 | 6,
+  d2: 1 | 2 | 3 | 4 | 5 | 6
+): { storage: MemoryStorage } {
+  const storage = new MemoryStorage();
+  const initial = withRolledDiceSpeedPlay(d1, d2);
   render(
     <GameProvider rng={seededRng(1)} storage={storage} initialState={initial} aiMoveDelayMs={0}>
       <Controls />
@@ -164,7 +183,7 @@ describe('Bar and OffTray render checkers when occupied', () => {
     // Build a state with bar/off populated, then render via initialState
     // override on the provider.
     const state = {
-      schemaVersion: 7 as const,
+      schemaVersion: 8 as const,
       board: {
         points: Array.from({ length: 25 }, () => ({ count: 0, side: null as null })),
         bar: { white: 1, black: 1 },
@@ -193,6 +212,7 @@ describe('Bar and OffTray render checkers when occupied', () => {
         moveLogVisible: true,
         soundEnabled: false,
         cubeEnabled: false,
+        speedPlayEnabled: false,
         theme: 'traditional' as const,
       },
       stats: {
@@ -420,5 +440,56 @@ describe('Board cube interaction (ADR-0020) — layering regression', () => {
     // No pending offer should appear from clicking an inert cube.
     fireEvent.pointerDown(cube);
     expect(screen.getByTestId('cube').getAttribute('data-cube-pending')).toBe('false');
+  });
+});
+
+describe('Board: speed-play tap (ADR-0026)', () => {
+  it('a single tap on point 24 commits 24 -> 23 using the left die', () => {
+    renderSpeedPlayWithDice(1, 4);
+    const source = screen.getByTestId('position-24');
+    // pointerdown does not commit (drag may still happen); pointerup
+    // without movement is the speed-play commit.
+    fireEvent.pointerDown(source, { pointerId: 1, button: 0 });
+    fireEvent.pointerUp(source, { pointerId: 1, button: 0 });
+    // The white 2-stack on 24 became a 1-stack; a fresh white checker
+    // landed on 23.
+    expect(checkersAt(24, 'white').length).toBe(1);
+    expect(checkersAt(23, 'white').length).toBe(1);
+  });
+
+  it('does not preselect on pointerdown (commit happens on pointerup)', () => {
+    renderSpeedPlayWithDice(3, 5);
+    const source = screen.getByTestId('position-24');
+    fireEvent.pointerDown(source, { pointerId: 1, button: 0 });
+    // No SelectSource dispatched in speed-play mode.
+    expect(source.getAttribute('data-selected')).toBe('false');
+  });
+
+  it('highlights the "next" die when in speed-play mode', () => {
+    renderSpeedPlayWithDice(3, 5);
+    expect(screen.getByTestId('dice-next-highlight')).toBeInTheDocument();
+  });
+
+  it('tapping the dice fires FlipDice when both dice differ', () => {
+    renderSpeedPlayWithDice(3, 5);
+    const hit = screen.getByTestId('dice-click-hit');
+    expect(hit.getAttribute('data-action')).toBe('flip');
+    fireEvent.click(hit);
+    // After flip, tapping point 24 should commit 24 -> 19 (die=5).
+    const source = screen.getByTestId('position-24');
+    fireEvent.pointerDown(source, { pointerId: 1, button: 0 });
+    fireEvent.pointerUp(source, { pointerId: 1, button: 0 });
+    expect(checkersAt(24, 'white').length).toBe(1);
+    expect(checkersAt(19, 'white').length).toBe(0);
+    // 24 -> 19 is blocked by 5 blacks; fallback to right=3 -> 21.
+    expect(checkersAt(21, 'white').length).toBe(1);
+  });
+
+  it("doesn't expose the flip action on doubles", () => {
+    renderSpeedPlayWithDice(4, 4);
+    const hit = screen.queryByTestId('dice-click-hit');
+    // Doubles never expose flip (and there's no other action right
+    // after rolling), so the click area shouldn't appear.
+    expect(hit?.getAttribute('data-action')).not.toBe('flip');
   });
 });

@@ -100,7 +100,7 @@ import {
   isPosition,
   getPoint,
 } from '../rules/board';
-import { type SingleMove, isLegalMove, legalMoves } from '../rules/moves';
+import { type SingleMove, isLegalMove, legalDestinationsFrom, legalMoves } from '../rules/moves';
 import { applySingleMove, isDanced, legalTurnPlays } from '../rules/turnPlay';
 import { notateTurn } from '../rules/notation';
 import { type GameResult, checkGameOver } from '../rules/win';
@@ -141,8 +141,10 @@ import { type Stats, applyGameResultToStats, emptyStats } from './stats';
  *     to 1/2/4/.../64; adds `cubeOwner`, `pendingOffer`, `isCrawfordGame`,
  *     `postCrawford` to `MatchState`. Adds `Settings.cubeEnabled`. v6
  *     saves are discarded.
+ *   - v8 (Phase 3 — speed-play, ADR-0026): adds `Settings.speedPlayEnabled`
+ *     (default true). v7 saves are discarded.
  */
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 /** Default match length (PRD §3.1: "first to 7" is the canonical value). */
 export const DEFAULT_MATCH_TARGET = 7;
@@ -259,6 +261,8 @@ export type GameAction =
   | { type: 'MoveChecker'; from: Position; to: Position }
   | { type: 'SelectSource'; position: Position }
   | { type: 'ClearSelection' }
+  | { type: 'SpeedPlayTap'; position: Position }
+  | { type: 'FlipDice' }
   | { type: 'EndTurn' }
   | { type: 'UndoMove' }
   | { type: 'ResetTurn' }
@@ -352,6 +356,52 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
     case 'ClearSelection': {
       if (state.selection === null) return state;
       return { ...state, selection: null };
+    }
+
+    case 'SpeedPlayTap': {
+      // ADR-0026: tap a position and commit a single-die move using
+      // the left (next) die. If the left die has no legal destination
+      // from this source, fall back to the right die. If neither
+      // works, no-op (caller may play an invalid cue).
+      if (state.gameResult !== null) return state;
+      if (state.sideToMove !== state.humanSide) return state;
+      if (state.dice === null) return state;
+      if (state.diceRemaining.length === 0) return state;
+      const { position } = action;
+      if (!isPosition(position)) return state;
+      if (!sideHasCheckerAt(state, position)) return state;
+
+      const tryDie = (d: DieValue): Position | null => {
+        const dests = legalDestinationsFrom(state.board, state.sideToMove, [d], position);
+        return dests.length > 0 ? dests[0]!.to : null;
+      };
+
+      const left = state.diceRemaining[0]!;
+      let to = tryDie(left);
+      if (to === null && state.diceRemaining.length >= 2) {
+        const right = state.diceRemaining[1]!;
+        if (right !== left) to = tryDie(right);
+      }
+      if (to === null) return state;
+      // Clear any drag-induced selection so reduceMove's "illegal but
+      // selection set" branch doesn't trip.
+      const cleared = state.selection === null ? state : { ...state, selection: null };
+      return reduceMove(cleared, position, to);
+    }
+
+    case 'FlipDice': {
+      // ADR-0026: swap the next two dice so the right die becomes the
+      // "left" one. No snapshot — a flip changes no board state and
+      // is reversible by a second flip. No-op when fewer than two
+      // dice remain or when the two next dice are equal (doubles).
+      if (state.gameResult !== null) return state;
+      if (state.sideToMove !== state.humanSide) return state;
+      if (state.dice === null) return state;
+      if (state.diceRemaining.length < 2) return state;
+      const [a, b, ...rest] = state.diceRemaining;
+      if (a === b) return state;
+      const nextDice = [b as DieValue, a as DieValue, ...rest];
+      return { ...state, diceRemaining: nextDice };
     }
 
     case 'EndTurn': {
