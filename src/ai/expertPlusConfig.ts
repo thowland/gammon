@@ -44,7 +44,18 @@ export const EXPERT_PLUS_WEIGHTS: EvaluationWeights = {
   pointsHeld: 4,
   homeBoardPoints: 9,
   primeLength: 7,
-  barPenalty: -25,
+  // barPenalty bumped from -25 to -40 (2026-06-07). The aggressive-jerk
+  // diagnostic engine (examples/strategies/aggressive-jerk.ts) beat
+  // baseline expert-plus 68-32 over 100 matches simply by forcing hits
+  // whenever a hit was legal. That gap meant expert-plus was under-
+  // valuing hit-tempo: the +25 swing from "opponent goes to bar" was
+  // being outweighed by the own-blot cost more often than it should
+  // have been. Bumping to -40 widens the hit reward (each opposing
+  // bar checker now contributes +40 to the score differential) without
+  // touching own-blot penalties — so the trade tilts toward taking
+  // more hits, but the engine still respects the cost of leaving
+  // its own blots exposed.
+  barPenalty: -40,
   keyPoints: 6,
   backCheckers: -2,
   // New optional terms (default to 0 in other presets):
