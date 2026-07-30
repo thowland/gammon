@@ -73,6 +73,14 @@ const REFERENCE_FLASH_MS = 150;
 const REFERENCE_HOLD_MS = 200;
 const REFERENCE_SLIDE_MS = REFERENCE_AI_MOVE_DELAY_MS - REFERENCE_FLASH_MS - REFERENCE_HOLD_MS;
 
+/**
+ * How many times the AI-turn watchdog (below) will try to self-heal a
+ * stalled turn before giving up and logging. A stall requires an
+ * engine/dispatch inconsistency that shouldn't occur; the cap exists so
+ * that if one ever does, we never spin indefinitely.
+ */
+const MAX_AI_RECOVERY_ATTEMPTS = 3;
+
 interface PerMovePhases {
   readonly flashMs: number;
   readonly slideMs: number;
@@ -180,6 +188,13 @@ export function GameProvider({
   // ------------------------------------------------------------------
   const aiInFlightRef = useRef<boolean>(false);
   const [aiPreview, setAIPreview] = useState<AIPreview | null>(null);
+  // AI-turn watchdog (see the driver effect below). `recoveryTick` is a
+  // re-entry signal: bumping it re-runs the driver from the current
+  // state to un-stick a stalled turn. `aiRecoveryAttemptsRef` bounds how
+  // many times we'll try before giving up; it resets at the start of
+  // each human turn (i.e. once per completed AI turn).
+  const [recoveryTick, setRecoveryTick] = useState(0);
+  const aiRecoveryAttemptsRef = useRef<number>(0);
 
   // ADR-0021 cube slice 2: when there's a pending offer addressed to
   // the AI, route the decision through the strategy. (When the AI
@@ -206,7 +221,12 @@ export function GameProvider({
   useEffect(() => {
     if (aiInFlightRef.current) return;
     if (state.gameResult !== null) return;
-    if (state.sideToMove === state.humanSide) return;
+    if (state.sideToMove === state.humanSide) {
+      // Back on the human's turn — the previous AI turn completed, so
+      // reset the watchdog's recovery budget for the next one.
+      aiRecoveryAttemptsRef.current = 0;
+      return;
+    }
     // A pending offer must be resolved before the AI's normal driver
     // runs. The offer-response effect above handles AI-recipient
     // offers; AI-offered offers wait for the human dialog.
@@ -318,6 +338,31 @@ export function GameProvider({
       }
     });
 
+    // Watchdog. On the happy path, the final EndTurn above flips
+    // `sideToMove`, this effect re-runs, and its cleanup clears every
+    // timer — including this one — before the margin elapses, so the
+    // watchdog never fires. It only survives when the turn did NOT
+    // advance (a dropped dispatch, or a transition that left the AI to
+    // move with dice still on the table). In that case we re-enter the
+    // driver from the current state so the AI can finish or pass instead
+    // of stalling forever. Gated to real (non-zero) timing so the
+    // synchronous-flush tests are unaffected.
+    if (aiMoveDelayMs > 0) {
+      const watchdogAt = cursorMs + Math.max(2000, aiMoveDelayMs * 2);
+      schedule(() => {
+        setAIPreview(null);
+        aiInFlightRef.current = false;
+        if (aiRecoveryAttemptsRef.current >= MAX_AI_RECOVERY_ATTEMPTS) {
+          console.error(
+            '[gammon] AI turn failed to complete after recovery attempts; stopping to avoid a spin.'
+          );
+          return;
+        }
+        aiRecoveryAttemptsRef.current += 1;
+        setRecoveryTick((n) => n + 1);
+      }, watchdogAt);
+    }
+
     return () => {
       cancelled = true;
       for (const t of timers) clearTimeout(t);
@@ -339,6 +384,9 @@ export function GameProvider({
     state.match.pendingOffer,
     state.settings.cubeEnabled,
     aiMoveDelayMs,
+    // Watchdog re-entry signal: bumping this re-runs the driver from the
+    // current state to recover a stalled AI turn (see the watchdog above).
+    recoveryTick,
     // state.board intentionally NOT in deps — it changes after every
     // dispatched move within the same effect run, which would queue
     // up another concurrent run-loop and double-dispatch. The
