@@ -32,6 +32,7 @@ playwright/.cache/
 # Tooling
 .eslintcache
 *.tsbuildinfo
+.claude/
 
 # Local deploy config — site-specific (zone ids, profile names, etc.).
 # See `deploy.env.example` for the template.

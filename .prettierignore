@@ -6,6 +6,9 @@ test-results
 *.lock
 package-lock.json
 
+# Local tooling artefacts (not part of the app)
+.claude
+
 # Planning docs are authored prose; don't reformat
 PRD.md
 IMPLEMENTATION_PLAN.md

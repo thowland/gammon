@@ -8,4 +8,4 @@
  * so npm metadata and the visible build version can never drift.
  * See `CLAUDE.md#Versioning`.
  */
-export const APP_VERSION = '0.1.1';
+export const APP_VERSION = '0.1.2';
