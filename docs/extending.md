@@ -361,9 +361,11 @@ The schema version is `SCHEMA_VERSION` in `src/state/game.ts` (currently 6). Bum
 
 3. **Update the shape gate.** `isPlainGameStateShape` in `src/state/persistence.ts` does a lightweight structural check. Add validators for any new fields. The schema-version check is the primary compatibility gate, but the shape check defends against weird blobs from a prior app on the same origin.
 
-4. **What happens to old saves on load.** `loadGame` returns `null` for any of: missing key, invalid JSON, mismatched `schemaVersion`, failed shape gate. The provider falls back to `initialGameState()`. **There is no migration**; this is intentional (see `architecture.md` Persistence model).
+4. **Add a migration (ADR-0027).** Add an entry to `MIGRATIONS` in `src/state/persistence.ts` keyed by the version you're upgrading _from_ (i.e. `<n-1>`), returning the blob with `schemaVersion` set to `<n>` and any new fields filled with sensible defaults. `loadGame` chains these from the saved version up to the current one, so a player's in-progress match survives the update instead of being wiped. Own only the shape _delta_ — the post-migration shape gate still validates the whole, so a bad migration fails closed (discard) rather than loading garbage.
 
-5. **Test.** `tests/integration/persistence.test.ts` covers round-trip and discard-on-version-mismatch. Add a test that an old `{ schemaVersion: <n-1>, ... }` blob fails to load and the app falls back to `initialGameState()`.
+5. **What happens to old saves on load.** `loadGame` returns `null` (⇒ the provider falls back to `initialGameState()`) for any of: missing key, invalid JSON, a _newer_ `schemaVersion` than this build understands, a version with **no migration path** (a gap in the `MIGRATIONS` chain), or a blob that fails the shape gate after migration. When there _is_ a complete migration path, the save is upgraded and loaded. Deliberately omit a `MIGRATIONS` entry only when you _want_ old saves discarded (e.g. a pre-release shape you don't care to preserve).
+
+6. **Test.** `tests/integration/persistence.test.ts` covers round-trip, discard-on-version-mismatch, and forward migration. Add a test that a `{ schemaVersion: <n-1>, ... }` blob migrates and loads with the new field defaulted (and, if you intend to discard instead, that it returns `null`).
 
 ## How to add a new e2e test
 

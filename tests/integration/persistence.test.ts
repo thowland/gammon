@@ -128,3 +128,83 @@ describe('state/persistence: save / load round-trip', () => {
     expect(loadGame(storage)).toBeNull();
   });
 });
+
+describe('state/persistence: schema migration (ADR-0027)', () => {
+  let storage: FakeStorage;
+  beforeEach(() => {
+    storage = new FakeStorage();
+  });
+
+  it('migrates a v7 save forward (adds speedPlayEnabled) instead of discarding it', () => {
+    // A v7 blob is a current state minus `Settings.speedPlayEnabled`,
+    // tagged with the older version.
+    const current = initialGameState();
+    const { speedPlayEnabled: _omit, ...v7Settings } = current.settings;
+    const v7blob = { ...current, schemaVersion: 7, settings: v7Settings };
+    storage.setItem(STORAGE_KEY, JSON.stringify(v7blob));
+
+    const loaded = loadGame(storage);
+    expect(loaded).not.toBeNull();
+    expect(loaded!.schemaVersion).toBe(SCHEMA_VERSION);
+    // Migration defaults the new field to `true` to match a fresh
+    // install; everything else round-trips unchanged.
+    expect(loaded!.settings.speedPlayEnabled).toBe(true);
+    expect(loaded).toEqual(current);
+  });
+
+  it('preserves the rest of a v7 save through migration', () => {
+    const current = initialGameState();
+    const { speedPlayEnabled: _omit, ...v7Settings } = current.settings;
+    const v7blob = {
+      ...current,
+      schemaVersion: 7,
+      humanSide: 'black' as const,
+      aiDifficulty: 'expert' as const,
+      settings: { ...v7Settings, soundEnabled: true, theme: 'dark' as const },
+    };
+    storage.setItem(STORAGE_KEY, JSON.stringify(v7blob));
+
+    const loaded = loadGame(storage);
+    expect(loaded).not.toBeNull();
+    expect(loaded!.humanSide).toBe('black');
+    expect(loaded!.aiDifficulty).toBe('expert');
+    expect(loaded!.settings.soundEnabled).toBe(true);
+    expect(loaded!.settings.theme).toBe('dark');
+    expect(loaded!.settings.speedPlayEnabled).toBe(true);
+  });
+
+  it('discards a save whose version has no migration path', () => {
+    // v6 has no MIGRATIONS entry, so there is no chain up to the current
+    // version — discarded, same as before migrations existed.
+    const orphan = { ...initialGameState(), schemaVersion: 6 };
+    storage.setItem(STORAGE_KEY, JSON.stringify(orphan));
+    expect(loadGame(storage)).toBeNull();
+  });
+
+  it('discards a newer future save (cannot downgrade)', () => {
+    const future = { ...initialGameState(), schemaVersion: SCHEMA_VERSION + 1 };
+    storage.setItem(STORAGE_KEY, JSON.stringify(future));
+    expect(loadGame(storage)).toBeNull();
+  });
+
+  it('discards a save with a non-integer schemaVersion', () => {
+    const bad = { ...initialGameState(), schemaVersion: 7.5 };
+    storage.setItem(STORAGE_KEY, JSON.stringify(bad));
+    expect(loadGame(storage)).toBeNull();
+  });
+
+  it('discards a v7 save that migrates to a structurally-invalid state', () => {
+    // Migration runs, but the underlying blob is still malformed (bad
+    // humanSide), so the post-migration shape gate rejects it.
+    const current = initialGameState();
+    const { speedPlayEnabled: _omit, ...v7Settings } = current.settings;
+    const v7blob = {
+      ...current,
+      schemaVersion: 7,
+      humanSide: 'red',
+      settings: v7Settings,
+    };
+    storage.setItem(STORAGE_KEY, JSON.stringify(v7blob));
+    expect(loadGame(storage)).toBeNull();
+  });
+});

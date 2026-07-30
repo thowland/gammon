@@ -10,8 +10,11 @@
  *     `globalThis.localStorage`. The module itself does not reference
  *     `localStorage` directly — that keeps the ESLint
  *     `no-restricted-globals` rule on `state/**` happy.
- *   - Schema-versioned. On load, mismatched schema -> return null so the
- *     caller starts a fresh game.
+ *   - Schema-versioned. On load, a saved blob whose version is *older*
+ *     than {@link SCHEMA_VERSION} is run through the forward-migration
+ *     chain in {@link MIGRATIONS}; a version we have no upgrade path for
+ *     (a gap in the chain, or a *newer* future version) is discarded and
+ *     the caller starts a fresh game. See ADR-0027.
  *
  * Pure-from-the-DOM perspective: this module imports nothing from React
  * or the DOM and reads no globals. It only talks to the storage handle
@@ -44,12 +47,87 @@ export function saveGame(state: GameState, storage: StorageLike, key: string = S
 }
 
 /**
+ * A stored blob mid-migration: a plain object carrying a numeric
+ * `schemaVersion` plus whatever other fields that version wrote.
+ */
+type VersionedBlob = Record<string, unknown> & { schemaVersion: number };
+
+/**
+ * One forward migration: upgrade a blob from schema version `N` to
+ * `N + 1`. Keyed in {@link MIGRATIONS} by the *source* version `N`.
+ */
+type Migration = (blob: VersionedBlob) => VersionedBlob;
+
+/**
+ * Forward migrations, keyed by the schema version they upgrade *from*.
+ * {@link loadGame} chains them one step at a time from the saved version
+ * up to {@link SCHEMA_VERSION}.
+ *
+ * A missing key (a gap in the chain) means "no upgrade path" — that save
+ * is discarded, the same user-visible outcome as before migrations
+ * existed, but now scoped to only the versions we haven't taught the app
+ * to carry forward. Add an entry here alongside every future
+ * `SCHEMA_VERSION` bump to preserve players' in-progress matches across
+ * updates. See ADR-0027.
+ *
+ * Each migration owns only the shape *delta* for its step; the final
+ * result is still validated by {@link isPlainGameStateShape}, so a
+ * migration that produces a structurally-invalid blob fails closed
+ * (discard) rather than handing a corrupt state to the reducer.
+ */
+const MIGRATIONS: Readonly<Record<number, Migration>> = {
+  // v7 -> v8 (ADR-0026, speed-play tap input): add
+  // `Settings.speedPlayEnabled`, defaulting to `true` to match a fresh
+  // install. Everything else in a v7 save carries over untouched.
+  7: (blob) => {
+    const settings =
+      typeof blob.settings === 'object' && blob.settings !== null
+        ? (blob.settings as Record<string, unknown>)
+        : {};
+    return {
+      ...blob,
+      schemaVersion: 8,
+      settings: { ...settings, speedPlayEnabled: true },
+    };
+  },
+};
+
+/**
+ * Upgrade a parsed blob to {@link SCHEMA_VERSION} via {@link MIGRATIONS},
+ * or return `null` when it can't be:
+ *   - not a plain object, or missing an integer `schemaVersion`,
+ *   - a *newer* version than this build understands (can't downgrade),
+ *   - an older version with no migration path to the current one.
+ */
+function migrateToCurrent(parsed: unknown): VersionedBlob | null {
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
+  let blob = parsed as Record<string, unknown>;
+  if (typeof blob.schemaVersion !== 'number' || !Number.isInteger(blob.schemaVersion)) return null;
+  // A save from a *future* build can't be downgraded — start fresh.
+  if (blob.schemaVersion > SCHEMA_VERSION) return null;
+  // Apply forward migrations one version at a time.
+  let guard = 0;
+  while ((blob as VersionedBlob).schemaVersion < SCHEMA_VERSION) {
+    const migrate = MIGRATIONS[(blob as VersionedBlob).schemaVersion];
+    if (!migrate) return null; // no upgrade path — discard
+    blob = migrate(blob as VersionedBlob);
+    // Defensive: a buggy migration that fails to advance the version
+    // would otherwise loop forever. SCHEMA_VERSION is small; 128 steps
+    // is far more headroom than any real chain needs.
+    if (++guard > 128) return null;
+  }
+  return blob as VersionedBlob;
+}
+
+/**
  * Load a previously saved `GameState`.
  *
  * Returns `null` when:
  *   - nothing is saved under the key,
  *   - the saved blob is not valid JSON,
- *   - the schema version doesn't match {@link SCHEMA_VERSION}.
+ *   - the blob can't be migrated to {@link SCHEMA_VERSION} (unknown/newer
+ *     version, or a gap in the migration chain — see {@link MIGRATIONS}),
+ *   - the migrated blob fails the structural shape check.
  */
 export function loadGame(storage: StorageLike, key: string = STORAGE_KEY): GameState | null {
   const raw = storage.getItem(key);
@@ -60,9 +138,11 @@ export function loadGame(storage: StorageLike, key: string = STORAGE_KEY): GameS
   } catch {
     return null;
   }
-  if (!isPlainGameStateShape(parsed)) return null;
-  if (parsed.schemaVersion !== SCHEMA_VERSION) return null;
-  return parsed;
+  const migrated = migrateToCurrent(parsed);
+  if (migrated === null) return null;
+  if (!isPlainGameStateShape(migrated)) return null;
+  if (migrated.schemaVersion !== SCHEMA_VERSION) return null;
+  return migrated;
 }
 
 /** Delete any persisted state for the given key. */
