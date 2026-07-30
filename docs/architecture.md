@@ -26,8 +26,9 @@ Gammon is a static single-page web app. There is no backend. State lives entirel
 |       rules engine (src/rules/)  |   |   AI (src/ai/)    |
 |  board, moves, turnPlay, bearOff |   | beginner/         |
 |  win, match, pipCount, notation  |   | intermediate/     |
-+----------------------------------+   | expert + heuristics
-                              ^         +-------------------+
++----------------------------------+   | expert/expert-plus
+                              ^         | + heuristics      |
+                              |         +-------------------+
                               |                  |
                               +------------------+
                                          |
@@ -59,7 +60,7 @@ The architectural invariants in [`CLAUDE.md`](../CLAUDE.md) are the ground truth
 4. **Pointer events, not HTML5 drag-and-drop** (broken on iOS Safari).
 5. **Dice come from `crypto.getRandomValues`, with a seedable test mode.**
 6. **Persistence is `localStorage`, schema-versioned.**
-7. **Phase 1 has no doubling cube.**
+7. **Doubling cube is opt-in (Phase 2 shipped).** Off by default via `Settings.cubeEnabled`.
 
 ## The "AI cannot cheat" property
 
@@ -88,8 +89,7 @@ A complete turn from "user clicks Roll" to "AI's turn begins" passes through eve
 2. **Reducer rolls dice** (`src/state/game.ts` ~line 264). The `RollDice` branch:
    - Refuses if the game is already over or dice are already set.
    - Calls `rollDice(rng)` (`src/dice/dice.ts` line 35) which calls `rng.nextInt(6) + 1` twice.
-   - Calls `isDanced(board, side, dice)` (`src/rules/turnPlay.ts` line 125). On a dance, the reducer logs `(no play)`, advances `sideToMove`, and returns.
-   - Otherwise expands the dice to a 2- or 4-element `diceRemaining` array, captures a `TurnSnapshot`, and returns the new state.
+   - Expands the dice to a 2- or 4-element `diceRemaining` array, captures a `TurnSnapshot`, and returns the new state. Since 2026-06-07, `RollDice` no longer auto-passes on a dance: the player sees the dice they rolled, then taps to pass (`canExtendTurn === false` surfaces the End-turn affordance). The `(no play)` notation entry and `lastTurnDanced` are set by `EndTurn`, not `RollDice`.
 
 3. **GameProvider's saveEffect persists** (`src/ui/GameProvider.tsx` ~line 87) the new state to `localStorage` via `saveGame(state, storage)` from `src/state/persistence.ts`.
 
@@ -114,7 +114,7 @@ A complete turn from "user clicks Roll" to "AI's turn begins" passes through eve
 
 ## Persistence model
 
-Persistence is a single JSON blob in `localStorage` under the key `gammon:gameState`. The schema is versioned by the integer `SCHEMA_VERSION` exported from `src/state/game.ts` (currently **6**).
+Persistence is a single JSON blob in `localStorage` under the key `gammon:gameState`. The schema is versioned by the integer `SCHEMA_VERSION` exported from `src/state/game.ts` (currently **8**).
 
 ### Save policy
 
@@ -126,22 +126,24 @@ On mount, `GameProvider` calls `loadGame(storage)` (`src/state/persistence.ts` ~
 
 - nothing is stored under the key;
 - the stored value is not valid JSON;
-- the stored object's `schemaVersion` field doesn't equal `SCHEMA_VERSION`;
-- the stored object fails a lightweight structural check (`isPlainGameStateShape`).
+- the stored object's `schemaVersion` can't be migrated up to `SCHEMA_VERSION` (a _newer_ future version, or an older version with no path through the migration chain — see below);
+- the stored object fails a lightweight structural check (`isPlainGameStateShape`) after migration.
 
 A `null` return causes the provider to fall back to `initialGameState()` — a fresh starting position.
 
 ### Migration policy
 
-**On version mismatch, discard the saved state and start fresh.**
+**Forward-migrate when a path exists; discard only when it doesn't (ADR-0027).**
 
-This is acceptable in Phase 1 because:
+`loadGame` runs a saved blob through the forward-migration chain (`MIGRATIONS` + `migrateToCurrent` in `src/state/persistence.ts`), upgrading it one version at a time from the saved version up to `SCHEMA_VERSION`. A save is discarded (and the caller starts fresh) only when:
 
-- The app is single-device and there are no accounts. There is no "valuable user data" outside the current match.
-- Most schema bumps happen during development. By the time Phase 2 lands, players have been on schema 6 for the entire shipping life of Phase 1.
-- Migrations are unnecessarily expensive given the single-blob shape; a discard-and-start-fresh policy means no migration code, no migration tests, and no possibility of a buggy migration corrupting state.
+- its `schemaVersion` is _newer_ than this build understands (can't downgrade); or
+- it is an older version with a gap in the chain (no migration registered for some step); or
+- the migrated blob fails the structural shape check.
 
-ADRs 0005, 0006, 0007, 0008, 0009 each document a schema bump. The current version (v6) shipped with Sprint 8.
+This preserves an in-progress match across updates whenever a migration step is provided, while still failing closed for shapes the app can't safely carry forward. Each future `SCHEMA_VERSION` bump should add a matching `MIGRATIONS` entry.
+
+ADRs 0005, 0006, 0007, 0008, 0009 each document a schema bump. The current version is **v8** (v7 added the doubling cube, ADR-0020; v8 added speed-play tap input, ADR-0026).
 
 ### Why the persistence module doesn't import `localStorage`
 
@@ -165,7 +167,11 @@ Match state lives at `state.match: MatchState` (defined in `src/rules/match.ts`)
 interface MatchState {
   readonly target: number; // points required to win
   readonly score: { white: number; black: number };
-  readonly cubeValue: 1; // Phase 2 placeholder
+  readonly cubeValue: CubeValue; // 1 | 2 | 4 | 8 | 16 | 32 | 64
+  readonly cubeOwner: 'center' | Side; // 'center' until first accepted double
+  readonly pendingOffer: CubeOffer | null; // a double awaiting Take/Drop
+  readonly isCrawfordGame: boolean;
+  readonly postCrawford: boolean;
 }
 ```
 
@@ -176,7 +182,7 @@ const gameResult = checkGameOver(board);
 const nextMatch = gameResult ? applyGameResult(state.match, gameResult) : state.match;
 ```
 
-`applyGameResult` (`src/rules/match.ts` ~line 94) awards `result.points * match.cubeValue` to the winner. With the current `cubeValue: 1` invariant this is just `result.points` (1 for normal, 2 for gammon, 3 for backgammon — see `src/rules/win.ts`). The multiply is written explicitly so Phase 2 can introduce a real cube without changing the formula.
+`applyGameResult` (`src/rules/match.ts` ~line 115) awards `result.points * match.cubeValue` to the winner. `result.points` is 1 for a normal win, 2 for a gammon, 3 for a backgammon (see `src/rules/win.ts`); the cube (shipped in Phase 2) multiplies that stake, so a gammon with the cube at 2 is worth 4 match points.
 
 Match-end is reported by `isMatchOver(match)` and `matchWinner(match)`. The reducer's `NewGame` action is "smart": it preserves match score if the match is still in progress, but resets to a fresh match when the match has ended. `NewMatch` always resets. `SetMatchTarget` is rejected mid-match (see ADR-0008).
 
@@ -186,21 +192,26 @@ The `AIStrategy` interface in `src/ai/strategy.ts`:
 
 ```ts
 interface AIStrategy {
-  readonly id: 'beginner' | 'intermediate' | 'expert';
+  // built-ins use 'beginner' | 'intermediate' | 'expert' | 'expert-plus';
+  // the field is typed `string` so tournament-only engines can use any id
+  readonly id: string;
   readonly displayName: string;
   chooseTurnPlay(legalPlays: ReadonlyArray<TurnPlay>, context: AIStrategyContext): TurnPlay;
+  shouldOfferDouble(context: AICubeContext): boolean; // ADR-0021 cube competence
+  shouldAcceptDouble(context: AICubeContext): boolean;
 }
 ```
 
-Three implementations live as singletons in `src/ai/`:
+Four implementations live as singletons in `src/ai/`:
 
 - `beginner.ts` — ranks plays with `BEGINNER_WEIGHTS` (which zero the blot-related terms), takes the top 50%, and picks one with a "best of two" sample biased toward the front. Result: often plays a top move, but sometimes a deliberate mid-tier one. Ignores blot exposure entirely.
 - `intermediate.ts` — ranks with `DEFAULT_WEIGHTS`. With one uniform draw on `[0, 100)`: pick #1 70%, #2 20%, #3 10%.
 - `expert.ts` — ranks with `EXPERT_WEIGHTS` (tighter blot weighting, more home-board emphasis). Pick #1 95%, #2 5%.
+- `expertPlus.ts` — a 2-ply expectimax tier with a richer evaluator (containment, builders, effective pip count, closeout proximity) and a tuneable-constants module at `src/ai/expertPlusConfig.ts` (ADR-0025).
 
 Shared evaluation primitives in `src/ai/heuristics.ts`:
 
-- `pipCount`, `blots`, `pointsHeld`, `homeBoardPoints`, `primeLength`, `barPenalty`, `racePosition`, `blotExposure`, `evaluatePosition`.
+- `pipCount`, `blots`, `pointsHeld`, `homeBoardPoints`, `primeLength`, `barPenalty`, `racePosition`, `blotExposure`, `evaluatePosition`. The Sprint-12 additions for `expert-plus`: `containment`, `builders`, `effectivePipCount`, `closeoutProximity`. Cube competence (ADR-0021) reads `cubeWinChance`.
 - `EvaluationWeights` interface, `DEFAULT_WEIGHTS`, `EXPERT_WEIGHTS`, `BEGINNER_WEIGHTS` constants.
 - `evaluatePosition(board, side, weights)` returns a scalar score; positive favours `side`. The composite is symmetric — each feature is computed for both sides and the difference is what feeds the score, so reducing the opponent's pip count is correctly priced.
 
@@ -234,6 +245,9 @@ The public surface, by file. All functions are pure: input → output, no side e
 | `match.ts`    | `newMatch(target)`                                 | Fresh match state.                                                                                                                                              |
 |               | `applyGameResult(match, result)`                   | Fold a `GameResult` into the running score.                                                                                                                     |
 |               | `isMatchOver(match)` / `matchWinner(match)`        | Match end detection.                                                                                                                                            |
+|               | `nextMatchForNewGame(match)`                       | Roll cube/Crawford state forward for the next game, preserving score.                                                                                           |
+|               | `canOfferDouble` / `offerDouble`                   | Cube-offer legality gate and the offer transition (ADR-0020).                                                                                                   |
+|               | `acceptDouble` / `dropDouble` / `nextCubeValue`    | Take (cube doubles + ownership transfers), drop (offerer wins the stake), and the doubled-value helper.                                                         |
 | `pipCount.ts` | `pipCountFor(board, side)` / `pipCounts(board)`    | Pip-distance summary used by the UI.                                                                                                                            |
 |               | `distanceToOff(side, point)`                       | Per-point distance for white / black.                                                                                                                           |
 | `notation.ts` | `notateTurn(moves, side, hits)`                    | Render one turn as a single line in standard notation (e.g., `8/5 6/5`, `25/22*`, `6/Off`, `(no play)`). Doubles compact (e.g., `6/5(4)`).                      |

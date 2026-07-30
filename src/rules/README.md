@@ -17,7 +17,7 @@ The source of truth for backgammon legality. Every move dispatched by the reduce
 | `turnPlay.ts` | `TurnPlay`, `ApplyResult`. `legalTurnPlays`, `applySingleMove`, `isDanced`, `distinctLegalEndPositions`.                                                                                                                                                         |
 | `bearOff.ts`  | `canBearOff`, `bearOffMoves`, `bearOffDestinationsFrom`.                                                                                                                                                                                                         |
 | `win.ts`      | `GameResult`, `GameResultType`. `checkGameOver`.                                                                                                                                                                                                                 |
-| `match.ts`    | `MatchScore`, `MatchState`, `CubeValue`. `newMatch`, `applyGameResult`, `isMatchOver`, `matchWinner`.                                                                                                                                                            |
+| `match.ts`    | `MatchScore`, `MatchState`, `CubeValue`, `CubeOwner`, `CubeOffer`. `newMatch`, `applyGameResult`, `isMatchOver`, `matchWinner`, `nextMatchForNewGame`. Cube: `canOfferDouble`, `offerDouble`, `acceptDouble`, `dropDouble`, `nextCubeValue`.                     |
 | `pipCount.ts` | `PipCounts`, `pipCountFor`, `pipCounts`, `distanceToOff`.                                                                                                                                                                                                        |
 | `notation.ts` | `notateTurn`.                                                                                                                                                                                                                                                    |
 
@@ -28,7 +28,7 @@ The source of truth for backgammon legality. Every move dispatched by the reduce
 - **`turnPlay.ts`** — full-turn search. `legalTurnPlays` enumerates every legal sequence of dice usage with must-use-max-dice and forced-higher-die filters. `applySingleMove` is the function the reducer calls to apply one move with hit semantics.
 - **`bearOff.ts`** — `canBearOff` legality (all 15 in the home board) and `bearOffMoves` with the standard overshoot rule.
 - **`win.ts`** — `checkGameOver` returns null while a game is in progress, or a `GameResult` (winner / loser / type / points) classifying normal vs. gammon vs. backgammon.
-- **`match.ts`** — match-level state (target, running score, cube placeholder) and the `applyGameResult` fold. Cube-aware multiplication is already in place via `cubeValue: 1`; Phase 2 widens the literal.
+- **`match.ts`** — match-level state (target, running score, doubling cube, Crawford tracking) and the `applyGameResult` fold. The cube shipped in Phase 2 (ADR-0020): `cubeValue` is the widened `1 | 2 | ... | 64`, with `cubeOwner`, `pendingOffer`, `isCrawfordGame`, and `postCrawford`, plus the offer/accept/drop helpers. `applyGameResult` multiplies the stake by `cubeValue`.
 - **`pipCount.ts`** — pip-distance summary used by the UI's `<PipCount>` component.
 - **`notation.ts`** — `notateTurn` renders one turn as a single line in standard backgammon notation.
 

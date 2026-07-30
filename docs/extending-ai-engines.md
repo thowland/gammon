@@ -163,7 +163,7 @@ Two places to add the new literal:
 - [`src/state/persistence.ts`](../src/state/persistence.ts) — the `isPlainGameStateShape` check that validates an `aiDifficulty` value before accepting a load. Add `'my-tier'` to the allowed set.
 - [`src/state/game.ts`](../src/state/game.ts) — the `SetAIDifficulty` action's validator (look for the chain of `action.difficulty !== ...` checks). Add the new id.
 
-Bump `SCHEMA_VERSION` in `game.ts` by one and update its History block. Old saves with the previous union will be discarded on load — that's the existing behaviour for schema bumps and the safest convention.
+Bump `SCHEMA_VERSION` in `game.ts` by one and update its History block. Add a matching `MIGRATIONS` entry (ADR-0027) so prior-version saves forward-migrate rather than being discarded; a save is only discarded when no migration path is provided.
 
 ### Step 5 — add a stats bucket
 

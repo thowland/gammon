@@ -18,25 +18,25 @@ The AI uses the Strategy pattern (CLAUDE.md invariant 3, ADR-0007). Adding a new
 1. **Pick an id and add it to the union.** Open `src/ai/strategy.ts` and widen `AIStrategyId`:
 
    ```ts
-   export type AIStrategyId = 'beginner' | 'intermediate' | 'expert' | 'expertPlus';
+   export type AIStrategyId = 'beginner' | 'intermediate' | 'expert' | 'expert-plus' | 'my-tier';
    ```
 
-   That single edit will trigger TypeScript errors across the codebase wherever the union is exhaustively switched on (`strategyById`, the settings panel, `applyGameResultToStats`, the reducer's `SetAIDifficulty` validator). The errors are your todo list.
+   That single edit will trigger TypeScript errors across the codebase wherever the union is exhaustively switched on (`strategyById`, the settings panel, `applyGameResultToStats`, the reducer's `SetAIDifficulty` validator). The errors are your todo list. (Built-in ids are hyphenated — `expert-plus`, `my-tier` — so pick a hyphenated id for a new tier too.)
 
-2. **Create `src/ai/expertPlus.ts`.** Use `expert.ts` as a model; it is the simplest non-trivial strategy.
+2. **Create `src/ai/myTier.ts`.** Use `expert.ts` as a model; it is the simplest non-trivial strategy.
 
    ```ts
    import type { TurnPlay } from '../rules/turnPlay';
    import type { AIStrategy, AIStrategyContext } from './strategy';
    import { EXPERT_WEIGHTS, evaluatePosition } from './heuristics';
 
-   class ExpertPlusStrategy implements AIStrategy {
-     readonly id = 'expertPlus' as const;
-     readonly displayName = 'Expert+';
+   class MyTierStrategy implements AIStrategy {
+     readonly id = 'my-tier' as const;
+     readonly displayName = 'My Tier';
 
      chooseTurnPlay(legalPlays: ReadonlyArray<TurnPlay>, ctx: AIStrategyContext): TurnPlay {
        if (legalPlays.length === 0) {
-         throw new Error('ExpertPlusStrategy.chooseTurnPlay: legalPlays is empty');
+         throw new Error('MyTierStrategy.chooseTurnPlay: legalPlays is empty');
        }
        if (legalPlays.length === 1) return legalPlays[0]!;
 
@@ -53,7 +53,7 @@ The AI uses the Strategy pattern (CLAUDE.md invariant 3, ADR-0007). Adding a new
      }
    }
 
-   export const expertPlusStrategy: AIStrategy = new ExpertPlusStrategy();
+   export const myTierStrategy: AIStrategy = new MyTierStrategy();
    ```
 
    The architectural fences (CLAUDE.md invariant 2) are enforced automatically: ESLint blocks `react`, `react-dom`, and `../ui/*` imports from `src/ai/**`. Globals like `window`, `document`, `localStorage` are blocked too. The `chooseTurnPlay` signature gives you only what the rules engine has already enumerated.
@@ -61,17 +61,18 @@ The AI uses the Strategy pattern (CLAUDE.md invariant 3, ADR-0007). Adding a new
 3. **Register in `src/ai/index.ts`.** Add the import, the export, the `registerStrategy()` call, and the id to `ALL_STRATEGY_IDS`. `strategyById` delegates to the registry, so there is no switch to update:
 
    ```ts
-   import { expertPlusStrategy } from './expertPlus';
-   export { expertPlusStrategy } from './expertPlus';
+   import { myTierStrategy } from './myTier';
+   export { myTierStrategy } from './myTier';
 
    // ...near the bottom of the file, alongside the existing registrations:
-   registerStrategy(expertPlusStrategy);
+   registerStrategy(myTierStrategy);
 
    export const ALL_STRATEGY_IDS: ReadonlyArray<AIStrategyId> = [
      'beginner',
      'intermediate',
      'expert',
-     'expertPlus',
+     'expert-plus',
+     'my-tier',
    ];
    ```
 
@@ -82,31 +83,33 @@ The AI uses the Strategy pattern (CLAUDE.md invariant 3, ADR-0007). Adding a new
      o.aiDifficulty !== 'beginner' &&
      o.aiDifficulty !== 'intermediate' &&
      o.aiDifficulty !== 'expert' &&
-     o.aiDifficulty !== 'expertPlus'
+     o.aiDifficulty !== 'expert-plus' &&
+     o.aiDifficulty !== 'my-tier'
    )
      return false;
    ```
 
-   And the reducer's `SetAIDifficulty` branch (`src/state/game.ts` ~line 399). Bump `SCHEMA_VERSION` from 6 to 7 and update its History block — old saves with the previous union don't break (the new id is just additionally accepted), but the convention is that any change to the persisted shape's literal types bumps the schema. v6 saves are then discarded on load.
+   And the reducer's `SetAIDifficulty` branch (`src/state/game.ts` ~line 399). Bump `SCHEMA_VERSION` (N → N+1) and update its History block — old saves with the previous union don't break (the new id is just additionally accepted), but the convention is that any change to the persisted shape's literal types bumps the schema. Add a matching `MIGRATIONS` entry (ADR-0027) so prior-version saves carry forward instead of being discarded.
 
-5. **Stats bucket.** `src/state/stats.ts`'s `Stats` type derives from `AIStrategyId` so it picks up `expertPlus` automatically; `emptyStats()` adds the new bucket explicitly:
+5. **Stats bucket.** `src/state/stats.ts`'s `Stats` type derives from `AIStrategyId` so it picks up `'my-tier'` automatically; `emptyStats()` adds the new bucket explicitly:
 
    ```ts
    return {
      beginner: zeroBucket(),
      intermediate: zeroBucket(),
      expert: zeroBucket(),
-     expertPlus: zeroBucket(),
+     'expert-plus': zeroBucket(),
+     'my-tier': zeroBucket(),
    };
    ```
 
-6. **Settings UI.** `src/ui/SettingsPanel.tsx` renders the difficulty choices from `ALL_STRATEGY_IDS` — you only need to make sure the display name is meaningful (`displayName: 'Expert+'`).
+6. **Settings UI.** `src/ui/SettingsPanel.tsx` renders the difficulty choices from `ALL_STRATEGY_IDS` — you only need to make sure the display name is meaningful (`displayName: 'My Tier'`).
 
 7. **Tests.** Two flavours, both required:
-   - **Deterministic-with-seeded-RNG test** in `tests/unit/strategy.test.ts` (or a new `expertPlus.test.ts`):
+   - **Deterministic-with-seeded-RNG test** in `tests/unit/strategy.test.ts` (or a new `myTier.test.ts`):
 
      ```ts
-     it('expertPlus picks the highest-scoring play deterministically under a seeded RNG', () => {
+     it('myTier picks the highest-scoring play deterministically under a seeded RNG', () => {
        const ctx = {
          board,
          side: 'white' as const,
@@ -114,8 +117,8 @@ The AI uses the Strategy pattern (CLAUDE.md invariant 3, ADR-0007). Adding a new
          rng: seededRng(42),
        };
        const plays = legalTurnPlays(board, 'white', { d1: 3, d2: 1 });
-       const choice1 = expertPlusStrategy.chooseTurnPlay(plays, ctx);
-       const choice2 = expertPlusStrategy.chooseTurnPlay(plays, { ...ctx, rng: seededRng(42) });
+       const choice1 = myTierStrategy.chooseTurnPlay(plays, ctx);
+       const choice2 = myTierStrategy.chooseTurnPlay(plays, { ...ctx, rng: seededRng(42) });
        expect(choice1).toBe(choice2); // identity, since both seeded the same
      });
      ```
@@ -129,7 +132,7 @@ The AI uses the Strategy pattern (CLAUDE.md invariant 3, ADR-0007). Adding a new
          const dice = rollDice(rng);
          const plays = legalTurnPlays(initialBoard(), 'white', dice);
          if (plays.length === 0) continue;
-         const choice = expertPlusStrategy.chooseTurnPlay(plays, {
+         const choice = myTierStrategy.chooseTurnPlay(plays, {
            board: initialBoard(),
            side: 'white',
            dice,
@@ -142,7 +145,7 @@ The AI uses the Strategy pattern (CLAUDE.md invariant 3, ADR-0007). Adding a new
 
 ## How to add a new theme
 
-Themes are plain-data modules under `src/themes/`. Phase 1 ships only `traditional`; the registry is set up so a sibling theme is a four-edit drop-in.
+Themes are plain-data modules under `src/themes/`. Four themes ship today — `traditional`, `high-contrast`, `modern`, and `dark` (ADR-0023) — and the registry is set up so each additional sibling is a four-edit drop-in. The recipe below is illustrated with `high-contrast` (the second theme added); follow the same steps for a fifth.
 
 1. **Create `src/themes/highContrast.ts`.** Mirror the shape of `traditional.ts`:
 
@@ -176,34 +179,50 @@ Themes are plain-data modules under `src/themes/`. Phase 1 ships only `tradition
    };
    ```
 
-2. **Register in `src/themes/index.ts`.**
+2. **Register in `src/themes/index.ts`.** The registry is a `THEMES` record keyed by the `Settings.theme` id (not a `switch`); `getThemeColors` is a one-line lookup. Add the palette to `THEMES` and a label to `THEME_LABELS`:
 
    ```ts
    import { highContrastColors } from './highContrast';
 
+   export const THEMES: Readonly<Record<Theme, ThemeColors>> = {
+     traditional: traditionalColors,
+     'high-contrast': highContrastColors,
+     modern: modernColors,
+     dark: darkColors,
+   };
+
+   export const THEME_LABELS: Readonly<Record<Theme, string>> = {
+     traditional: 'Classic',
+     'high-contrast': 'High contrast',
+     modern: 'Modern',
+     dark: 'Dark',
+   };
+
+   // getThemeColors just indexes the record:
    export function getThemeColors(theme: Theme): ThemeColors {
-     switch (theme) {
-       case 'traditional':
-         return traditionalColors;
-       case 'high-contrast':
-         return highContrastColors;
-     }
+     return THEMES[theme];
    }
    ```
 
 3. **Widen `Settings.theme` in `src/state/settings.ts`.**
 
    ```ts
-   export type Theme = 'traditional' | 'high-contrast';
+   export type Theme = 'traditional' | 'high-contrast' | 'modern' | 'dark';
    ```
 
    Update `isSettings` to accept the new value:
 
    ```ts
-   if (o.theme !== 'traditional' && o.theme !== 'high-contrast') return false;
+   if (
+     o.theme !== 'traditional' &&
+     o.theme !== 'high-contrast' &&
+     o.theme !== 'modern' &&
+     o.theme !== 'dark'
+   )
+     return false;
    ```
 
-   Update the reducer's `SetSetting` branch in `src/state/game.ts` for the same widened check. Bump `SCHEMA_VERSION` (v6 → v7) and add a History entry.
+   Update the reducer's `SetSetting` branch in `src/state/game.ts` for the same widened check. Bump `SCHEMA_VERSION` (N → N+1), add a History entry, and add a matching `MIGRATIONS` entry (ADR-0027) so existing saves carry forward.
 
 4. **Add the theme option to `SettingsPanel.tsx`.** The component renders a `<select>` (or a radio group); add the new `<option value="high-contrast">High contrast</option>`.
 
@@ -225,14 +244,12 @@ The traditional palette already passes the same test under both colourblind type
 
 ## How to extend the rules engine for a variant
 
-Worked example: **the doubling cube** (Phase 2 deferred work, per CLAUDE.md invariant 7).
+Worked example: **the doubling cube** — shipped in Phase 2 (ADR-0020), opt-in via `Settings.cubeEnabled`. It was built as an additive change rather than a churn-the-rules-engine refactor; the same shape below is how you would add a further variant. What landed:
 
-The codebase has been written so the cube is an additive change rather than a churn-the-rules-engine refactor. The placeholder is already present:
+- `src/rules/match.ts` — `MatchState.cubeValue` is the widened `CubeValue = 1 | 2 | 4 | 8 | 16 | 32 | 64`, alongside `cubeOwner`, `pendingOffer`, `isCrawfordGame`, and `postCrawford`.
+- `applyGameResult(match, result)` multiplies by `cubeValue`, so the cube pays off without touching the fold formula.
 
-- `src/rules/match.ts` — `MatchState.cubeValue: 1` literal type. Phase 2 widens to `1 | 2 | 4 | 8 | 16 | 32 | 64`.
-- `applyGameResult(match, result)` already multiplies by `cubeValue`. The formula stays.
-
-To implement a real cube:
+How it was assembled (and the template for the next variant):
 
 1. **Widen the cube value type.** `src/rules/match.ts`:
 
@@ -240,17 +257,19 @@ To implement a real cube:
    export type CubeValue = 1 | 2 | 4 | 8 | 16 | 32 | 64;
    ```
 
-   Existing TypeScript callers will compile unchanged because the new union is a superset.
+   Existing TypeScript callers compile unchanged because the new union is a superset.
 
-2. **Add a cube-owner field.** A real cube has an owner (the side currently holding it after taking a double):
+2. **Add the cube-owner and Crawford fields.** A real cube has an owner (the side holding it after taking a double) plus Crawford tracking. The shipped `MatchState` is:
 
    ```ts
    export interface MatchState {
      readonly target: number;
      readonly score: MatchScore;
      readonly cubeValue: CubeValue;
-     readonly cubeOwner: Side | 'centre'; // 'centre' = unclaimed; either side may double
-     readonly crawford: boolean; // true during the post-match-point game
+     readonly cubeOwner: 'center' | Side; // 'center' = unclaimed; either side may double
+     readonly pendingOffer: CubeOffer | null; // a double awaiting Take/Drop
+     readonly isCrawfordGame: boolean; // no doubling during the Crawford game
+     readonly postCrawford: boolean; // doubling re-enabled after it
    }
    ```
 
@@ -262,22 +281,23 @@ To implement a real cube:
    | { type: 'DropDouble' }
    ```
 
-   Implement the take/drop legality and Crawford gating. ADR-0008 explains the gating timing pattern (mid-match changes are rejected); the same approach applies to OfferDouble (rejected when the cube is owned by the opposite side or during Crawford).
+   The reducer routes these through the legality helpers in `match.ts` (`canOfferDouble`, `offerDouble`, `acceptDouble`, `dropDouble`). ADR-0008 explains the gating timing pattern (mid-match changes are rejected); the same approach applies to OfferDouble (rejected when the cube is owned by the opposite side or during Crawford).
 
-4. **Strategy extension.** Add an optional method to `AIStrategy`:
+4. **Strategy extension.** `AIStrategy` grew two required cube-decision methods returning booleans (ADR-0021):
 
    ```ts
    interface AIStrategy {
-     readonly id: AIStrategyId;
+     readonly id: string;
      readonly displayName: string;
      chooseTurnPlay(legalPlays: ReadonlyArray<TurnPlay>, ctx: AIStrategyContext): TurnPlay;
-     chooseCubeAction?(ctx: CubeContext): 'double' | 'take' | 'drop' | 'no-action';
+     shouldOfferDouble(ctx: AICubeContext): boolean;
+     shouldAcceptDouble(ctx: AICubeContext): boolean;
    }
    ```
 
-   The PRD §5.4 already calls this out as the Phase 2 plug-in point. Each strategy implements it independently. The dispatcher in `GameProvider` calls it at the top of the AI's turn before rolling.
+   Each strategy implements them independently, backed by a `cubeWinChance` proxy in `heuristics.ts`. The AI driver in `GameProvider` calls `shouldOfferDouble` at the top of the AI's turn before rolling, and `shouldAcceptDouble` when responding to a human offer.
 
-5. **Persistence schema bump.** `cubeOwner`, `crawford`, and the widened `cubeValue` are new persisted fields. Bump `SCHEMA_VERSION`. Old saves get discarded on load (the standard policy — see `architecture.md`).
+5. **Persistence schema bump.** `cubeOwner`, `pendingOffer`, `isCrawfordGame`, `postCrawford`, and the widened `cubeValue` are new persisted fields, added at schema v7. Bump `SCHEMA_VERSION` and add a `MIGRATIONS` entry (ADR-0027) so in-progress matches survive the update rather than being discarded.
 
 6. **Tests.** Add `tests/unit/cube.test.ts` covering: offer-double timing, accept-double cube transfer, drop-double scoring, Crawford suppression, post-Crawford allowance, Jacoby in non-match. The fixture set in `tests/fixtures/positions.ts` is the right place to add cube-relevant boards.
 
@@ -351,7 +371,7 @@ The same touchpoints — `rules/match.ts`, `state/game.ts`, `tests/unit/<rule>.t
 
 ## How to bump the persistence schema
 
-The schema version is `SCHEMA_VERSION` in `src/state/game.ts` (currently 6). Bump it whenever you change the on-disk shape of `GameState`.
+The schema version is `SCHEMA_VERSION` in `src/state/game.ts` (currently 8). Bump it whenever you change the on-disk shape of `GameState`.
 
 **Process:**
 
