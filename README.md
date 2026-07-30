@@ -7,6 +7,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/thowland/gammon/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/thowland/gammon/actions/workflows/ci.yml/badge.svg" /></a>
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" />
   <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-3178C6.svg?logo=typescript&logoColor=white" />
   <img alt="React 19" src="https://img.shields.io/badge/React-19-61DAFB.svg?logo=react&logoColor=black" />
@@ -85,7 +86,7 @@ Settings; the choice persists with your game.
 **Prerequisites:** Node ≥ 18.19, npm ≥ 9.
 
 ```bash
-git clone <repo>
+git clone https://github.com/thowland/gammon.git
 cd gammon
 npm install
 npm run dev                          # http://localhost:5173

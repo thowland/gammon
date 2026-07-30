@@ -1,10 +1,18 @@
 {
   "name": "gammon",
   "private": true,
-  "version": "0.1.10",
+  "version": "0.1.11",
   "type": "module",
   "description": "Web-based single-player backgammon (human vs computer). Static SPA, no backend.",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thowland/gammon.git"
+  },
+  "bugs": {
+    "url": "https://github.com/thowland/gammon/issues"
+  },
+  "homepage": "https://github.com/thowland/gammon#readme",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && NODE_OPTIONS=\"--require ./scripts/build-polyfills.cjs\" vite build",
