@@ -669,6 +669,17 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
         moveLog: [...state.moveLog, '(drop)'],
       };
     }
+
+    default: {
+      // Exhaustiveness guard. For well-typed callers this branch is
+      // unreachable — `action` narrows to `never` here. It exists so a
+      // malformed action arriving at runtime (a typo, a future refactor,
+      // or a rehydrated/foreign dispatch) is a safe no-op instead of
+      // returning `undefined` and corrupting state.
+      const _exhaustive: never = action;
+      void _exhaustive;
+      return state;
+    }
   }
 }
 

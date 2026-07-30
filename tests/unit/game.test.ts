@@ -644,3 +644,14 @@ function newMatchTarget(target: number): {
     postCrawford: false,
   };
 }
+
+describe('state/game: unknown action (exhaustiveness guard)', () => {
+  it('returns the same state reference for an action outside the union', () => {
+    const s = initialGameState();
+    // Bypass the compile-time union to simulate a malformed / foreign
+    // dispatch reaching the reducer at runtime. The default branch must
+    // treat it as a no-op rather than returning undefined.
+    const result = reduce(s, { type: 'NotARealAction' } as unknown as GameAction, seededRng(1));
+    expect(result).toBe(s);
+  });
+});
