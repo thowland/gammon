@@ -1,95 +1,28 @@
 /**
- * Gammon turn state — reducer.
+ * Gammon turn state — the reducer.
  *
- * Sprint 2 scope (delivered):
- *   - Board, side-to-move, current dice, schema version.
- *   - `RollDice` updates the dice via an injected RNG.
- *   - `MoveChecker` moves one checker between two positions.
- *   - `SelectSource`, `ClearSelection`, `NewGame`.
+ * Single source of truth for a game in progress: the board, whose turn
+ * it is, the dice and which of them remain, in-flight turn history (for
+ * Undo / Reset Turn), match + cube state, persisted settings, local
+ * stats, and the move log.
  *
- * Sprint 3 additions:
- *   - **Move legality is enforced** by `rules/moves.ts`. `MoveChecker`
- *     rejects illegal placements as a no-op.
- *   - **Bar-entry priority** is implicit in the rules engine.
+ * `reduce(state, action, rng)` is a pure function — the injected `Rng` is
+ * the only side-channel, so tests are fully deterministic. Every action
+ * returns a new state, or the same reference to signal a no-op. The
+ * game-ending transitions fold the result into the match score, stats,
+ * and move log in the SAME step (see {@link finishGame} and the
+ * game-over branch of {@link reduceMove}), so there is never a window in
+ * which the game is over but the match score is stale.
  *
- * Sprint 4 additions:
- *   - **Hitting** via `rules/turnPlay#applySingleMove`.
- *   - **Dance forfeit** via `isDanced`. Schema bump v1 -> v2 to add
- *     `lastTurnDanced`.
+ * Pure module — no DOM, no React, no localStorage (CLAUDE.md invariant
+ * 1). The RNG is injected by the consumer (the React provider; tests
+ * pass a seeded RNG).
  *
- * Sprint 5 additions:
- *   - **Game-over detection** via `rules/win#checkGameOver`. Schema
- *     bump v2 -> v3 to add `gameResult`.
- *
- * Sprint 6 additions:
- *   - **Per-turn dice tracking.** A new `diceRemaining: DieValue[]`
- *     field. `RollDice` populates it (4 entries on doubles, 2
- *     otherwise); each successful `MoveChecker` consumes the matching
- *     die value.
- *   - **Turn lifecycle controls.** New actions:
- *     - `EndTurn` (the Done button) — switches `sideToMove`, clears
- *       dice / `diceRemaining` / `turnSnapshots`. Disabled in the UI
- *       until no further legal move exists.
- *     - `UndoMove` — pops the most recent snapshot off
- *       `turnSnapshots`, restoring the prior board and dice-remaining
- *       state.
- *     - `ResetTurn` — reverts to the first snapshot (the rolled
- *       state), discarding everything since.
- *   - **In-flight turn history.** `turnSnapshots: TurnSnapshot[]` —
- *     a stack of `{board, diceRemaining}` snapshots. The first entry
- *     (set by `RollDice`) is the start-of-turn state.
- *   - **AI / human side selection.** `humanSide: Side` and
- *     `aiDifficulty: AIStrategyId` are now part of state. The reducer
- *     rejects human input (`SelectSource`) when `sideToMove !==
- *     humanSide`. `MoveChecker` is shared between human and AI dispatch
- *     paths — the UI layer is responsible for keeping pointer events
- *     off the board on the AI's turn.
- *   - **Schema bump v3 -> v4.** ADR-0007 documents the bump and the
- *     decision to persist in-flight history.
- *
- * Sprint 7 additions:
- *   - **Match play.** A new `match: MatchState` field carrying the
- *     target score, running score, and cube placeholder. After every
- *     game-finishing `MoveChecker`, the reducer folds the resulting
- *     `GameResult` into `match`.
- *   - **Smarter `NewGame`.** When the match is still in progress,
- *     `NewGame` resets only the *board* (and turn state) and starts
- *     the next game in the same match — preserving `match.score`.
- *     When the match is over, `NewGame` resets the full match.
- *   - **`NewMatch`.** Always resets the full match, regardless of
- *     `match.score` / `gameResult`.
- *   - **`SetMatchTarget`.** Sets `match.target` for a fresh match.
- *     Rejected when the match is already in progress (any non-zero
- *     score). ADR-0008 captures the timing rule and the `NewGame`
- *     vs `NewMatch` design choice.
- *   - **Schema bump v4 -> v5.** v4 saves are discarded on load.
- *
- * Sprint 8 additions (this file):
- *   - **Settings persistence.** A new `settings: Settings` field with
- *     `pipCountVisible`, `moveLogVisible`, `soundEnabled`, `theme`.
- *     Toggleable via the `SetSetting` action. Settings survive
- *     `NewGame` and `NewMatch`.
- *   - **Local stats.** A new `stats: Stats` field with per-difficulty
- *     totals. Updated automatically when a game finishes. Reset via
- *     the `ResetStats` action; surfaces in the settings panel.
- *   - **Move log.** A new `moveLog: string[]` field — a list of
- *     standard-notation strings, one per committed turn. Built from
- *     `turnMoves` + `turnHits` at `EndTurn`/`Resign` time using
- *     `rules/notation.ts`. Reset on `NewGame`/`NewMatch`.
- *   - **Previous dice.** A new `previousDice: Dice | null` field —
- *     the most recent dice rolled (preserved across `EndTurn` so the
- *     UI can briefly display the opponent's last roll).
- *   - **Per-turn move tracking.** New `turnMoves: SingleMove[]` and
- *     `turnHits: boolean[]` — parallel arrays tracking the moves
- *     played so far this turn, for notation. Cleared on `EndTurn` /
- *     `ResetTurn`; popped on `UndoMove`.
- *   - **Resign.** A new `Resign` action: ends the current game as a
- *     normal-win for the opposing side (1 point). Folds into the
- *     match score and stats. Logged as `(resign)` in the move log.
- *   - **Schema bump v5 -> v6.** v5 saves are discarded on load.
- *
- * Pure module — no DOM, no React, no localStorage. The RNG is injected
- * by the consumer (the React provider; tests pass a seeded RNG).
+ * History: this module grew feature-by-feature across the Phase 1
+ * sprints and every schema bump. That evolution is recorded in the
+ * decision log (`docs/decisions/`); the canonical schema history is the
+ * `SCHEMA_VERSION` History block below. This header describes the
+ * current shape only.
  */
 
 import {
@@ -261,6 +194,19 @@ export function initialGameState(): GameState {
   };
 }
 
+/**
+ * `SetSetting`, as a per-key discriminated union: each settings key is
+ * paired with its own value type, so the compiler enforces the
+ * key/value correlation at every call site (a boolean toggle can't be
+ * handed a `Theme`, and vice-versa). The reducer still validates the
+ * value at runtime — actions can arrive from untyped sources (a
+ * rehydrated blob, a future refactor) — but well-typed callers now get
+ * a compile-time guarantee instead of only the runtime guard.
+ */
+export type SetSettingAction = {
+  [K in keyof Settings]: { type: 'SetSetting'; key: K; value: Settings[K] };
+}[keyof Settings];
+
 /** All actions the reducer accepts. */
 export type GameAction =
   | { type: 'RollDice' }
@@ -277,7 +223,7 @@ export type GameAction =
   | { type: 'SetMatchTarget'; target: number }
   | { type: 'NewGame' }
   | { type: 'NewMatch' }
-  | { type: 'SetSetting'; key: keyof Settings; value: Settings[keyof Settings] }
+  | SetSettingAction
   | { type: 'ResetStats' }
   | { type: 'Resign' }
   | { type: 'OfferDouble' }
@@ -576,46 +522,17 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
     }
 
     case 'Resign': {
-      // Sprint 8: a Resign treats the current side-to-move's opponent
-      // as having won a normal game (1 point). Folds into the match
-      // and stats. A resign while it's the AI's turn is treated the
-      // same way (the human resigns regardless of whose dice are on
-      // the table).
+      // A Resign treats the human's opponent as having won a normal game
+      // (1 point). A resign while it's the AI's turn is treated the same
+      // way — the human resigns regardless of whose dice are on the
+      // table. We don't flush a partial-turn notation entry first: the
+      // resign supersedes the in-flight turn, so the `(resign)` line is
+      // what the player sees.
       if (state.gameResult !== null) return state;
       const winner: Side = state.humanSide === 'white' ? 'black' : 'white';
       const loser: Side = state.humanSide;
-      const result: GameResult = {
-        winner,
-        loser,
-        type: 'normal',
-        points: 1,
-      };
-      const nextMatch = applyGameResult(state.match, result);
-      const nextStats = applyGameResultToStats(
-        state.stats,
-        result,
-        state.humanSide,
-        state.aiDifficulty
-      );
-      // Logged as `(resign)` in the move log. We don't try to flush
-      // a partial-turn notation entry first — the resign supersedes
-      // the in-flight turn, so the resign line is what the player
-      // sees.
-      return {
-        ...state,
-        gameResult: result,
-        // Clear in-flight turn state so the UI doesn't render stale
-        // dice / selection after the game is locked.
-        dice: null,
-        diceRemaining: [],
-        selection: null,
-        turnSnapshots: [],
-        turnMoves: [],
-        turnHits: [],
-        match: nextMatch,
-        stats: nextStats,
-        moveLog: [...state.moveLog, '(resign)'],
-      };
+      const result: GameResult = { winner, loser, type: 'normal', points: 1 };
+      return finishGame(state, result, '(resign)');
     }
 
     case 'OfferDouble': {
@@ -644,30 +561,13 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
 
     case 'DropDouble': {
       // Recipient drops. Offerer wins the current stake (1 point ×
-      // pre-offer cubeValue, applied via applyGameResult).
+      // pre-offer cubeValue, applied via applyGameResult inside
+      // finishGame). `dropCubeOffer` clears the pending offer first; we
+      // fold the resulting stake into that cleared match.
       if (state.gameResult !== null) return state;
       if (state.match.pendingOffer === null) return state;
       const { match: clearedMatch, result } = dropCubeOffer(state.match);
-      const nextMatch = applyGameResult(clearedMatch, result);
-      const nextStats = applyGameResultToStats(
-        state.stats,
-        result,
-        state.humanSide,
-        state.aiDifficulty
-      );
-      return {
-        ...state,
-        gameResult: result,
-        dice: null,
-        diceRemaining: [],
-        selection: null,
-        turnSnapshots: [],
-        turnMoves: [],
-        turnHits: [],
-        match: nextMatch,
-        stats: nextStats,
-        moveLog: [...state.moveLog, '(drop)'],
-      };
+      return finishGame({ ...state, match: clearedMatch }, result, '(drop)');
     }
 
     default: {
@@ -681,6 +581,36 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): GameStat
       return state;
     }
   }
+}
+
+/**
+ * Fold a decided `GameResult` into the state as a completed game:
+ * record the result, advance the match score and per-difficulty stats,
+ * clear all in-flight turn state, and append `logEntry` to the move log.
+ *
+ * The caller supplies the already-decided result — this helper does not
+ * itself detect a game ending. Shared by the `Resign` and `DropDouble`
+ * actions; the game-over branch of {@link reduceMove} performs the same
+ * fold inline (it is interleaved with the per-move notation/tracking it
+ * already has in hand). Keeping the three in sync is exactly why this
+ * lives in one place.
+ */
+function finishGame(state: GameState, result: GameResult, logEntry: string): GameState {
+  return {
+    ...state,
+    gameResult: result,
+    // Clear in-flight turn state so the UI doesn't render stale dice /
+    // selection after the game is locked.
+    dice: null,
+    diceRemaining: [],
+    selection: null,
+    turnSnapshots: [],
+    turnMoves: [],
+    turnHits: [],
+    match: applyGameResult(state.match, result),
+    stats: applyGameResultToStats(state.stats, result, state.humanSide, state.aiDifficulty),
+    moveLog: [...state.moveLog, logEntry],
+  };
 }
 
 /**
