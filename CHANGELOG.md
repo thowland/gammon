@@ -13,7 +13,10 @@ Hardening pass ahead of the first public release. No gameplay changes.
 
 ### Added
 
-- **Apache-2.0 license** — `LICENSE` file and `license` field in `package.json`.
+- **GPL-3.0-or-later license** — `LICENSE` file (the verbatim FSF text), the
+  `license` field in `package.json`, a README notice, and a short licence line
+  in the About dialog. The project is the work of a single copyright holder, so
+  no contributor relicensing consent was required.
 - **Top-level error boundary** with a recoverable fallback (Reload / Reset
   saved game) so a render crash — or a bad persisted save — no longer
   white-screens the app. ([ADR-0028](./docs/decisions/0028-top-level-error-boundary.md))

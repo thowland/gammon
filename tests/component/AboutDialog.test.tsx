@@ -28,6 +28,18 @@ describe('AboutDialog', () => {
     expect(screen.getByTestId('about-description').textContent?.length ?? 0).toBeGreaterThan(40);
   });
 
+  it('surfaces the GPL licence notice with a link to the licence text', () => {
+    render(<AboutDialog open={true} onClose={() => {}} />);
+
+    const license = screen.getByTestId('about-license');
+    expect(license.textContent).toMatch(/GNU General Public License v3/);
+    // The GPL asks interactive programs to disclaim warranty up front.
+    expect(license.textContent).toMatch(/no warranty/i);
+
+    const link = screen.getByRole('link', { name: /GNU General Public License v3/ });
+    expect(link).toHaveAttribute('href', 'https://www.gnu.org/licenses/gpl-3.0.html');
+  });
+
   it('Close button fires onClose', () => {
     const onClose = vi.fn();
     render(<AboutDialog open={true} onClose={onClose} />);

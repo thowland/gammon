@@ -67,6 +67,13 @@ export function AboutDialog({ open, onClose }: AboutDialogProps): ReactElement |
         <p className="about-dialog-copyright" data-testid="about-copyright">
           &copy; {year} Tim Howland
         </p>
+        <p className="about-dialog-license" data-testid="about-license">
+          Free software under the{' '}
+          <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noreferrer">
+            GNU General Public License v3
+          </a>{' '}
+          or later. Comes with absolutely no warranty.
+        </p>
         <div className="resign-dialog-actions">
           <button type="button" data-testid="about-close-button" onClick={onClose}>
             Close

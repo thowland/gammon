@@ -983,9 +983,19 @@ button:disabled {
 }
 
 .about-dialog-copyright {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: rgba(240, 230, 210, 0.65);
+}
+
+.about-dialog-license {
   margin: 0 0 14px;
   font-size: 12px;
   color: rgba(240, 230, 210, 0.65);
+}
+
+.about-dialog-license a {
+  color: inherit;
 }
 
 .settings-panel .settings-section {

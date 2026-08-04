@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://github.com/thowland/gammon/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/thowland/gammon/actions/workflows/ci.yml/badge.svg" /></a>
-  <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" />
+  <a href="./LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg" /></a>
   <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-3178C6.svg?logo=typescript&logoColor=white" />
   <img alt="React 19" src="https://img.shields.io/badge/React-19-61DAFB.svg?logo=react&logoColor=black" />
   <img alt="Vite 5" src="https://img.shields.io/badge/Vite-5-646CFF.svg?logo=vite&logoColor=white" />
@@ -209,4 +209,19 @@ docs/
 
 ## License
 
-Licensed under the **[Apache License 2.0](./LICENSE)**.
+Copyright © 2026 Tim Howland.
+
+Gammon is free software: you can redistribute it and/or modify it under the
+terms of the **[GNU General Public License](./LICENSE)** as published by the
+Free Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+It is distributed in the hope that it will be useful, but **without any
+warranty** — without even the implied warranty of merchantability or fitness
+for a particular purpose. See the [GNU General Public License](./LICENSE) for
+details.
+
+Because the GPL is a copyleft licence, anything you distribute that is derived
+from this code must itself be released under the GPL v3 or later. If you deploy
+a modified version as a hosted service, note that the GPL — unlike the AGPL —
+does not by itself oblige you to publish those modifications to your users.
