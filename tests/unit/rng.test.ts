@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { cryptoRng, seededRng } from '../../src/dice/rng';
 
 describe('dice/rng: seededRng', () => {
@@ -69,14 +69,16 @@ describe('dice/rng: cryptoRng', () => {
     }
   });
 
-  it('throws if crypto.getRandomValues is missing', async () => {
-    const original = globalThis.crypto;
+  it('throws if crypto.getRandomValues is missing', () => {
+    // `globalThis.crypto` is an accessor with no setter under Node 20+,
+    // so plain assignment throws in strict mode. `vi.stubGlobal` goes
+    // through `Object.defineProperty`, which the (configurable) accessor
+    // does allow, and `unstubAllGlobals` restores the descriptor.
     try {
-      // @ts-expect-error intentionally clearing for this branch
-      globalThis.crypto = undefined;
+      vi.stubGlobal('crypto', undefined);
       expect(() => cryptoRng.nextInt(6)).toThrow(/crypto.getRandomValues/);
     } finally {
-      globalThis.crypto = original;
+      vi.unstubAllGlobals();
     }
   });
 });
